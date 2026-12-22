@@ -75,3 +75,7 @@ dotnet build Pack.Mars.CoreClr\Pack.Mars.CoreClr.csproj -c Release --nologo
 ```
 
 CoreCLR 仍需要扩展层发行物提供的 `oreo_coreclr_bridge.dll` 放入 `bridge/`；manifest 完整性哈希在真实产物构建后补算。
+
+## 许可证
+
+Oreo.Extensions.Mars 采用 **GNU General Public License v3.0（GPL-3.0-only）** 授权。完整条款见仓库根目录 [LICENSE](LICENSE)；工程元数据中的 SPDX 标识为 `GPL-3.0-only`。分发或修改本项目时须遵守 GPLv3 的相应义务（包括向接收者提供对应源代码等）。
