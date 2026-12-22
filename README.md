@@ -36,6 +36,8 @@ Mars 是独立仓库的新扩展库，建立在现有 Oreo C# 扩展层之上，
 
 INI 契约汇总在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)；纯加载器 `UI/Config/UiSettingsLoader.cs` 已能把它严格解析为三个已验证设置对象并通过检查，但运行时尚未接入官方功能级 INI 宿主通道（C1），引擎不会自动读这份模板。源接口 `IMarsIniSource` 要求区分缺键与存在但为空的键；`MarsIniDocument` 只是仓库模板/工具的纯文本实现，不是引擎最终合并配置来源。各自其余前置条件见说明书与 [`docs/sdk-capabilities.md`](docs/sdk-capabilities.md)。
 
+> **2026-12-23 能力口径修订：** 所需的是通用对象/类型绑定、通用选择模型、通用本地图像绘制原语、通用世界绘制参数钩子、通用指针手势输入、通用玩家命令复制通道，而不是每个功能一个专用 SDK API。引擎内部已有乘客货舱/容量/可接纳判定、类型/ART 元数据与选择/绘制基础；缺口在 C# 公开桥接层。Cameo 优先级、九宫格切片/边框/布局、高亮曲线/tracker、长按拖框/分配都是 Mars 自己的逻辑。
+
 ### 当前已实现并验证的纯内核
 
 | 位置 | 已实现内容 |
