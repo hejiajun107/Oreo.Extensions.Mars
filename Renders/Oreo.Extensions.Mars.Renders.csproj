@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Oreo.Extensions.Mars.Renders</AssemblyName>
+    <RootNamespace>Oreo.Extensions.Mars.Renders</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Oreo.Extensions.Sdk" Version="$(OreoExtensionsPackageVersion)" />
+    <PackageReference Include="Oreo.Extensions.Generators" Version="$(OreoExtensionsPackageVersion)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

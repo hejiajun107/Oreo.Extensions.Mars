@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>OreoPack.Mars</AssemblyName>
+    <OreoExtensionRuntime>true</OreoExtensionRuntime>
+    <OreoExtensionBackend>nativeaot-component</OreoExtensionBackend>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="OreoExtensionRuntime" />
+    <CompilerVisibleProperty Include="OreoExtensionBackend" />
+    <!-- SDK 与生成器来自 NuGet；不引用 Oreo.Extensions.Sharp 主仓中的任何工程。 -->
+    <PackageReference Include="Oreo.Extensions.Sdk" Version="$(OreoExtensionsPackageVersion)" />
+    <PackageReference Include="Oreo.Extensions.Generators" Version="$(OreoExtensionsPackageVersion)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!-- 模块库在这里组装进同一个 pack；薄壳不承载功能代码，后续新增模块继续在此补引用。 -->
+    <ProjectReference Include="..\Renders\Oreo.Extensions.Mars.Renders.csproj" />
+    <ProjectReference Include="..\UI\Oreo.Extensions.Mars.UI.csproj" />
+  </ItemGroup>
+</Project>

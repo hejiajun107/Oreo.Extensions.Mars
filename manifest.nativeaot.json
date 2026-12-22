@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "mars",
+  "name": "Mars C# extension pack (NativeAOT backend)",
+  "version": "0.1.0",
+  "trust": "trusted",
+  "permissions": [],
+  "runtimes": [
+    {
+      "kind": "nativeaot-pack",
+      "path": "Pack.Mars.NativeAot/bin/Release/net10.0/win-x64/publish/OreoPack.Mars.dll",
+      "components": []
+    }
+  ]
+}

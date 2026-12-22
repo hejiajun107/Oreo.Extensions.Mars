@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Mars.UI.CoreChecks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 只编译 UI/Core 与 UI/Config 的纯源码；刻意不引用 SDK 包，SDK 迭代/发包不阻塞本检查。 -->
+    <Compile Include="..\..\UI\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\..\UI\Config\*.cs" Link="Config\%(Filename)%(Extension)" />
+    <None Include="..\..\docs\ini\mars.example.ini" Link="mars.example.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

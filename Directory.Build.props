@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- 占位版本：SDK 发包后换成实际发布的 NuGet 版本；此处集中一处，所有 Mars 工程共用。 -->
+    <OreoExtensionsPackageVersion>0.1.0-preview.1</OreoExtensionsPackageVersion>
+  </PropertyGroup>
+</Project>

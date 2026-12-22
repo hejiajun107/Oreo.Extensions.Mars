@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>OreoPack.Mars.CoreClr</AssemblyName>
+    <OreoExtensionRuntime>true</OreoExtensionRuntime>
+    <OreoExtensionBackend>coreclr</OreoExtensionBackend>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="OreoPack.Mars.CoreClr.runtimeconfig.json" CopyToOutputDirectory="PreserveNewest" />
+    <CompilerVisibleProperty Include="OreoExtensionRuntime" />
+    <CompilerVisibleProperty Include="OreoExtensionBackend" />
+    <!-- 与 NativeAOT 壳消费同一组 SDK 包版本，不直接依赖主仓源码。 -->
+    <PackageReference Include="Oreo.Extensions.Sdk" Version="$(OreoExtensionsPackageVersion)" />
+    <PackageReference Include="Oreo.Extensions.Generators" Version="$(OreoExtensionsPackageVersion)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!-- 与 NativeAOT 壳共享同一组模块库；新增模块时两个壳各自补引用。 -->
+    <ProjectReference Include="..\Renders\Oreo.Extensions.Mars.Renders.csproj" />
+    <ProjectReference Include="..\UI\Oreo.Extensions.Mars.UI.csproj" />
+  </ItemGroup>
+</Project>

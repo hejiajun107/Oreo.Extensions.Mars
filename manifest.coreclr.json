@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "mars",
+  "name": "Mars C# extension pack (CoreCLR backend)",
+  "version": "0.1.0",
+  "trust": "trusted",
+  "permissions": [],
+  "components": [],
+  "runtimes": {
+    "coreclr": {
+      "kind": "coreclr",
+      "packs": [
+        "Pack.Mars.CoreClr/bin/Release/net10.0/OreoPack.Mars.CoreClr.dll"
+      ],
+      "bridge": "bridge/oreo_coreclr_bridge.dll"
+    }
+  }
+}
