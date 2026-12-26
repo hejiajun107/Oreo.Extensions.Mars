@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>Mars.UI.IntegrationChecks</AssemblyName>
+    <RootNamespace>Mars.UI.IntegrationChecks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 真实 SDK 包（本地 preview.3 源，经 nuget.config）；不引用 Oreo.Extensions.Sharp 工程。 -->
+    <PackageReference Include="Oreo.Extensions.Sdk" Version="$(OreoExtensionsPackageVersion)" />
+    <!-- 驱动真实 Mars.UI 程序集（含 MarsFeatureIniSource / MarsFeatureConfigCache / 纯加载器）。 -->
+    <ProjectReference Include="..\..\UI\Oreo.Extensions.Mars.UI.csproj" />
+    <!-- 与运行时同源的物理节 INI 模板；检查它可经真实 SDK 读取通道驱动三个加载器。 -->
+    <None Include="..\..\docs\ini\mars.example.ini" Link="mars.example.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

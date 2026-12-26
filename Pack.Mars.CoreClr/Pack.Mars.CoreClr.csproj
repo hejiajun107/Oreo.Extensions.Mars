@@ -8,6 +8,9 @@
     <AssemblyName>OreoPack.Mars.CoreClr</AssemblyName>
     <OreoExtensionRuntime>true</OreoExtensionRuntime>
     <OreoExtensionBackend>coreclr</OreoExtensionBackend>
+    <!-- CoreCLR 托管宿主从 pack 目录解析 Oreo.Extensions.Sdk/Raw/Bindings 及模块依赖；
+         不复制本地依赖时 deps.json 没有 localPath，真实 CoreCLR 加载会失败。 -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <None Include="OreoPack.Mars.CoreClr.runtimeconfig.json" CopyToOutputDirectory="PreserveNewest" />

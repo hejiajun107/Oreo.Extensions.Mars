@@ -891,11 +891,22 @@ internal static class Program
         var defaultsSelection = new SelectionHighlightSettings();
         var defaultsBatch = new BatchBoardingSettings();
 
-        Check("config: docs/ini template yields exact code defaults", () =>
+        Check("config: docs/ini template uses physical engine sections and yields exact code defaults", () =>
         {
             string path = Path.Combine(AppContext.BaseDirectory, "mars.example.ini");
             True(File.Exists(path), "copied INI template must exist at " + path);
-            var doc = MarsIniDocument.Parse(File.ReadAllText(path));
+            string templateText = File.ReadAllText(path);
+            string[] physicalSections =
+            {
+                "[Oreo.Extensions.Mars.UI.UnitFilterBar]",
+                "[Oreo.Extensions.Mars.UI.SelectionHighlight]",
+                "[Oreo.Extensions.Mars.UI.BatchBoarding]",
+            };
+            foreach (string physical in physicalSections)
+                True(templateText.Contains(physical, StringComparison.Ordinal), "template must author engine-readable physical section " + physical);
+            True(!templateText.Contains("\n[Mars.UI.", StringComparison.Ordinal), "template must not author logical-only [Mars.UI.*] section headers");
+            // 纯加载器不使用 SDK，逻辑节名保持 Mars.UI.*；这里仅把物理节头换回逻辑名喂给它。
+            var doc = MarsIniDocument.Parse(templateText.Replace("[Oreo.Extensions.Mars.UI.", "[Mars.UI."));
             Eq(UiSettingsLoader.LoadUnitFilterBar(doc), defaultsUnit);
             Eq(UiSettingsLoader.LoadSelectionHighlight(doc), defaultsSelection);
             Eq(UiSettingsLoader.LoadBatchBoarding(doc), defaultsBatch);

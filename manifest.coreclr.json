@@ -5,7 +5,9 @@
   "version": "0.1.0",
   "trust": "trusted",
   "permissions": [],
-  "components": [],
+  "components": [
+    { "id": "mars.ui.selection_highlight", "version": "1.0.0", "schema": 1 }
+  ],
   "runtimes": {
     "coreclr": {
       "kind": "coreclr",

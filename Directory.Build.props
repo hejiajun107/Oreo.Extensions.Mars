@@ -1,7 +1,9 @@
 <Project>
   <PropertyGroup>
-    <!-- 占位版本：SDK 发包后换成实际发布的 NuGet 版本；此处集中一处，所有 Mars 工程共用。 -->
-    <OreoExtensionsPackageVersion>0.1.0-preview.1</OreoExtensionsPackageVersion>
+    <!-- 本地预览版本：与 `Oreo.Extensions.Sharp` 当前源码打出的 0.1.0-preview.3 本地 NuGet 包
+         （Sdk 含 Raw/Bindings + Generators analyzer）对齐，由仓库根目录 nuget.config 指向的本地源还原；
+         尚未发布到公共 NuGet。此处集中一处，所有 Mars 工程与检查共用。 -->
+    <OreoExtensionsPackageVersion>0.1.0-preview.3</OreoExtensionsPackageVersion>
     <!-- 项目许可证：GNU GPL v3（仅 v3，SPDX: GPL-3.0-only）；完整文本见仓库根目录 LICENSE。 -->
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>

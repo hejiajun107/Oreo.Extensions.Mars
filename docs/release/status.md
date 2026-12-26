@@ -1,0 +1,84 @@
+# Mars 发布/集成状态（本地预览）
+
+- 更新：2026-12-26 18:03（Asia/Shanghai）
+- 基线：`I:\Oreo.Extensions.Mars` `ae5a5ae` 工作区 + 本次基础集成未提交改动 + 并行 `mars-highlight-w1` 的 SelectionHighlight 未提交改动；依赖 `I:\vera\artifacts\round86\mars\loop0\packages` 的本地 `0.1.0-preview.3` 包（来自 `Oreo.Extensions.Sharp` 当前源码的本地打包产物，未发布公共 NuGet）。
+- 范围：基础集成任务（C1 配置适配/代际缓存、本地包构建接线与基础文档）由 `mars-integration-base-w1` 完成；SelectionHighlight 真实组件、manifest 登记、功能说明书与真实客户端证据由 `mars-highlight-w1` 完成并在本文件引用。**本基础任务没有启动游戏宿主或修改 `I:\vera\Oreo`、SDK、生成器源码；没有提交 commit。**
+- 总体结论：构建/无宿主检查全部通过；SelectionHighlight 为「已接线，部分验证」（NativeAOT 真实静音客户端有配置/曲线/回读/取消/像素证据，带 C5 限制，非完整验收）；`UnitFilterBar` 与 `BatchBoarding` 仍不可用。
+
+## 1. 状态一览
+
+| 项目 | 状态 | 证据 / 边界 |
+|---|---|---|
+| 本地 preview.3 SDK 包消费（`PackageReference`） | ✅ 可还原/构建 | 干净 `NUGET_PACKAGES` 仅本地源 restore exit 0；缓存仅两个 Oreo 包 |
+| `Oreo.Extensions.Mars.UI` 模块（C1 适配器 + SelectionHighlight 组件） | ✅ 构建 | 最终工作区 Release 0 警告 / 0 错误；`Oreo.Extensions.Mars.UI.dll` 93,184 B SHA-256 `0D744E5C…` |
+| `Pack.Mars.CoreClr` 薄壳 | ✅ 构建；功能任务报告真实 CoreCLR 加载/读配置 | 最终工作区构建 0 警告 / 0 错误；`OreoPack.Mars.CoreClr.dll` 19,968 B SHA-256 `86206257…`，目录复制 SDK/Raw/Bindings 与模块。基础任务未加载宿主；功能任务报告产品包在真实静音客户端单独加载、backend 2、组件登记、读配置、干净退出，未做完整 CoreCLR 脉冲驱动 |
+| `Pack.Mars.NativeAot` 薄壳 | ✅ publish；功能任务报告真实静音 NativeAOT 证据 | 最终工作区 publish exit 0；`OreoPack.Mars.dll` 1,495,552 B SHA-256 `D85AB13A…`；依赖机器全局缓存的 ILCompiler。真实运行证据见功能说明书；本基础任务未启动宿主 |
+| 纯内核/加载器检查（无 SDK） | ✅ 71/71 | `tests/UI.CoreChecks` exit 0（最终工作区实测） |
+| C1 适配/代际缓存检查（真实 SDK 包，假宿主） | ✅ 14/14 | `tests/UI.IntegrationChecks` exit 0（最终工作区实测；无游戏宿主） |
+| SelectionHighlight 纯逻辑/合同检查（无 SDK） | ✅ 42/42 | `tests/UI.SelectionHighlightChecks` exit 0（最终工作区实测；并行功能交付） |
+| `UnitFilterBar` | ❌ 功能不可用 | 仅纯内核/presenter/cameo resolver/加载器 + C1 适配器；无组件/素材/绘制/选择接线，manifest 未登记 |
+| `SelectionHighlight` | ⚠️ **已接线，部分验证** | 真实组件 `mars.ui.selection_highlight@1.0.0#1` 登记 NativeAOT/CoreCLR manifest；NativeAOT 真实静音客户端证据（探针与 PPM 结果均记录最终 pack `d85ab13a…`）：INI 严格读取/禁用/非法配置不生效、真实选中跟踪（含 deselect frame30 strength437 → clear frame31 selection-empty/gen9）、C5 回读、默认脉冲 27 次 apply 31→…→449→…→3、clear frame54/gen28、PPM 提亮（frame40 8,732 强变化像素、均值 +44.465、最大 +85；frame48–72 最大 +101、均值约 +56；选前/取消后对照帧字节一致）；CoreCLR 产品包可加载/读配置/clean unload（未跑完整脉冲）。限制：C5 仅加性亮度、参考日光 1000 归一化、无独立建筑动画目标（`ApplyToBuildingAnims=false` 保守排除整个建筑类别）、激活态抑制/飞机建筑/CoreCLR 完整脉冲未真实验证；详见 [ui-selection-highlight.md](../features/ui-selection-highlight.md) §7–§9，**非完整验收** |
+| `BatchBoarding` | ❌ 功能不可用 | 仅纯分配/手势/会话/加载器 + C1 适配器；无手势/容量/预览/权威命令接线，manifest 未登记 |
+
+## 2. 包与工具链
+
+| 项 | 值 |
+|---|---|
+| SDK nupkg | `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`，3,391,983 B，SHA-256 `a3c3ea20f9e8b67188b4f6c77b0632d27b4cea2b6a98f31f54e660263215cc71` |
+| Generators nupkg | `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg`，54,104 B，SHA-256 `64e546221c41267df8103e680073659a04c7a3fbcd5a96a7754ddc6bebb2d281` |
+| 还原到全局缓存的 SDK 资产 | `Oreo.Extensions.Sdk.dll` 8,573,952 B SHA-256 `cb5d3900ed5f5f2e5f71bb7f9723d91eb7d1bb8c04523f726feb2c883811618d`；`Sdk.Raw.dll` 61,440 B `50a3196b59de08fdd2e05e88fff1ed93f836bccc9baf066cd070803d1abbe89f`；`Bindings.dll` 6,290,944 B `09701110c3c4d71d39abeaf06387bd52e0d250fe0bfbcdd96a0f1a775d42435a`；Generators analyzer 185,344 B `12d18443…` |
+| 本机旧缓存处理 | 只把 `F:\DevCache\nuget\oreo.extensions.sdk\0.1.0-preview.3` 与 `...\oreo.extensions.generators\0.1.0-preview.3` 两个 10:06 旧包缓存目录移到 `I:\Temp\nuget-stale-oreo-preview3-20261226-173101`；未删其它包/未改 SDK 源 |
+| 隔离干净缓存验证 | 基础阶段 `NUGET_PACKAGES=I:\Temp\mars-clean-nuget-1736`；最终工作区 `NUGET_PACKAGES=I:\Temp\mars-clean-nuget-final-1759`；restore 后均只有 `oreo.extensions.sdk/0.1.0-preview.3`、`oreo.extensions.generators/0.1.0-preview.3` |
+| NativeAOT 工具链 | 使用 `F:\DevCache\nuget` 已有 `Microsoft.DotNet.ILCompiler` / `runtime.win-x64.Microsoft.DotNet.ILCompiler`；未验证空缓存/离线 NativeAOT publish |
+
+## 3. 构建/检查结果（实际运行）
+
+统一环境：`$env:TEMP='I:\Temp'; $env:TMP='I:\Temp'`；工作目录 `I:\Oreo.Extensions.Mars`；dotnet SDK 11.0.101。最终工作区 = 基础改动 + SelectionHighlight 组件/清单/测试均已写入后。
+
+| 命令 | exit | 关键输出 |
+|---|---:|---|
+| `dotnet restore UI\Oreo.Extensions.Mars.UI.csproj --nologo -v minimal` | 0 | 已还原 UI 工程；资产指向 `Oreo.Extensions.Sdk/0.1.0-preview.3`、`Oreo.Extensions.Generators/0.1.0-preview.3`（基础阶段） |
+| `dotnet build UI\Oreo.Extensions.Mars.UI.csproj -c Release --no-restore --nologo` | 0 | 最终工作区 0 警告 / 0 错误；`UI/bin/Release/net10.0/Oreo.Extensions.Mars.UI.dll` 93,184 B SHA-256 `0D744E5C13273B9B59EFDD92B4D52726D8A71322E6B57576525F2EA2E81C1BB0` |
+| `dotnet run --project tests\UI.CoreChecks\UI.CoreChecks.csproj -c Release --nologo` | 0 | `mars ui core checks: 71 passed, 0 failed`（最终工作区） |
+| `dotnet run --project tests\UI.IntegrationChecks\UI.IntegrationChecks.csproj -c Release --nologo` | 0 | `mars ui integration checks: 14 passed, 0 failed`（最终工作区） |
+| `dotnet run --project tests\UI.SelectionHighlightChecks\UI.SelectionHighlightChecks.csproj -c Release --nologo` | 0 | `mars selection highlight checks: 42 passed, 0 failed`（最终工作区） |
+| 最终工作区干净缓存：`NUGET_PACKAGES=I:\Temp\mars-clean-nuget-final-1759`，`dotnet restore tests\UI.IntegrationChecks\... --force` → `dotnet build ... -c Release --no-restore` → `dotnet run ... --no-build` | 0/0/0 | 仅本地源；新缓存只有 sdk/generators 两个 preview.3 包；build 0 警告 / 0 错误；`mars ui integration checks: 14 passed, 0 failed`；同时重建 UI.dll 保持 SHA-256 `0D744E5C…` |
+| `dotnet build Pack.Mars.CoreClr\Pack.Mars.CoreClr.csproj -c Release --nologo` | 0 | 最终工作区 0 警告 / 0 错误；`OreoPack.Mars.CoreClr.dll` 19,968 B SHA-256 `86206257BA028A0BE07D7DEBF103991A79DBE59D8C37CE324BB45436F1E08330`；同目录复制 SDK/Raw/Bindings、Renders.UI 等依赖（`CopyLocalLockFileAssemblies=true`） |
+| `dotnet publish Pack.Mars.NativeAot\Pack.Mars.NativeAot.csproj -c Release -r win-x64 --nologo` | 0 | 最终工作区 NativeAOT 发布成功（0 警告）；`publish/OreoPack.Mars.dll` 1,495,552 B SHA-256 `D85AB13AFC571F58E52EA3ACBB3578FF70571A91333BCDF88598EABCE27DB0D0` |
+
+构建快照说明：基础阶段（SelectionHighlight 组件未落入前）UI 构建 74,240 B SHA-256 `C0AA319A…`、CoreCLR `4E4C99DC…`、NativeAOT 1,296,896 B `DF46648A…`；加入并行组件后的最终值如上表。功能任务确认其最终 probe/PPM 证据针对最终重建的 pack `d85ab13a…`（早期 `fa112550…` 是硬化 `ApplyToBuildingAnims` 开关前的旧构建，不作为最终证据）；完整证据在 `I:\vera\artifacts\round86\mars\feature-selection-highlight\` 与其说明书 §7。
+
+## 4. C1 适配/缓存已验证契约
+
+`UI/Config/MarsFeatureIniSource.cs`（`IMarsIniSource`）与 `UI/Config/MarsFeatureConfigCache.cs`：
+
+- 逻辑节 `Mars.UI.*` → 物理节 `Oreo.Extensions.Mars.UI.*`；最终合并 rules 必须写物理节（`docs/ini/mars.example.ini` 已更新）。
+- `Found` → `true` + 原值；`Empty` → `true` + `""`；`Missing` → `false` + `null`；其余状态 → `MarsConfigException`（不默认）。
+- 非法逻辑节/空键/空参数在访问宿主前确定性拒绝。
+- 缓存按 `OreoFeatureConfigEpoch.Generation` 复用；新场景/恢复/运行时生命周期/显式失效后重读；失败清空且不缓存；同代并发只加载一次。
+- SelectionHighlight 真实组件已消费此适配器/缓存；功能任务报告 NativeAOT 静音真实客户端中默认生效、`Enabled=no` 不应用、`RiseMilliseconds=0` 记录一次 config-error 且不应用、取消选择后 clear 等行为，以及 C5 回读；证据在其说明书与 artifacts。
+
+以上基础 14 项由 `tests/UI.IntegrationChecks/Program.cs` 在进程内假 `OreoHostApi` 上驱动真实 SDK 读取层验证；不是本基础任务的游戏内证据，也不证明其他两个未接线功能的运行时配置消费。
+
+## 5. 改动文件（未提交，按所有者）
+
+基础集成（`mars-integration-base-w1`）：
+
+- 修改：`Directory.Build.props`（预览版本与注释）、`docs/ini/mars.example.ini`（物理节）、`tests/UI.CoreChecks/Program.cs`（模板检查改物理节）、`tests/UI.CoreChecks/UI.CoreChecks.csproj`（纯 Config 仅两文件）、`docs/sdk-capabilities.md`（能力/接线状态重写）、`README.md`（状态/构建/C1 说明）。
+- 新增：`nuget.config`、`UI/Config/MarsFeatureIniSource.cs`、`UI/Config/MarsFeatureConfigCache.cs`、`tests/UI.IntegrationChecks/UI.IntegrationChecks.csproj`、`tests/UI.IntegrationChecks/Program.cs`、`docs/release/status.md`（本文件）。
+- 未触碰：`I:\vera\Oreo`、`I:\vera\extensions\src\**`、`Renders/`、`UI/Core/**`、`UI/Features/**`、`UI/UiModule.cs`、`manifest*.json`、两个 Pack 工程、`bridge/`、其他功能说明书。
+
+并行 SelectionHighlight（`mars-highlight-w1`，未由基础任务编辑）：
+
+- 新增：`UI/Features/SelectionHighlightContract.cs`、`UI/Features/SelectionHighlightComponent.cs`、`tests/UI.SelectionHighlightChecks/**`。
+- 修改：`UI/UiModule.cs`（组件元数据）、`manifest.nativeaot.json` / `manifest.coreclr.json`（登记 `mars.ui.selection_highlight` `1.0.0` schema `1`）、`Pack.Mars.CoreClr/Pack.Mars.CoreClr.csproj`（`CopyLocalLockFileAssemblies=true`）、`docs/features/ui-selection-highlight.md`（重写为已接线/部分验证+限制+证据）、`docs/features/README.md`（状态行/说明）。
+- 证据/工具：`I:\vera\artifacts\round86\mars\feature-selection-highlight\`（运行结果、markers、PPM/像素对比、脚本等，artifacts 不入库）。
+
+## 6. 仍未验证 / 风险
+
+- 基础任务未启动游戏客户端；C1 适配器只经假宿主验证，真实客户端真实场景切换/恢复时序未测试；不提供规则热重载。
+- SelectionHighlight 真实证据仅覆盖功能说明书列出的 NativeAOT 场景与 CoreCLR 加载/配置；受 C5 能力限制（仅加性亮度、参考日光 1000 归一化、无独立 building-anim 目标，`ApplyToBuildingAnims=false` 保守排除整个建筑类别），激活态 cloaking/护盾/铁幕抑制、飞机/建筑类别、CoreCLR 完整脉冲等未真实验证，非完整验收。
+- `UnitFilterBar`/`BatchBoarding` 无运行时组件；C3 本地选择变更、C4 UiImage 素材绘制、C6 手势、C7 真实载具/乘客关系、C8 权威命令复制均未被 Mars 消费，SDK 原语存在不等于玩法可用。
+- NativeAOT publish 依赖机器预填充缓存；未测试完全离线/空缓存 NativeAOT；CoreCLR 真实加载依赖 `bridge/oreo_coreclr_bridge.dll` 与匹配清单，桥接二进制不入库。
+- 预览.3 为同版本号重新打包：若任何工具使用旧缓存中的 `0.1.0-preview.3`，会出现缺少 C1–C8 新类型的编译错误；清理对应缓存或使用新 `NUGET_PACKAGES`。
+- 本文件的时间/哈希是本次最终工作区构建快照；后续改动或重建后以新证据为准。

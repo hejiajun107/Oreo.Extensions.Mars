@@ -1,45 +1,49 @@
-# 首批 UI 功能对 Oreo C# 扩展层的通用绑定需求
+# Oreo C# 扩展层通用能力与 Mars 接线状态
 
-> 2026-12-23 用户复核修订。以下缺口是**通用对象模型、类型元数据、渲染绘制、输入和命令绑定的不完整**，不是“一功能一专用 API”。引擎内部已有通用数据/原语；Mars 负责在这些通用能力之上组合玩法与 UI 逻辑。
+> 更新：2026-12-26（Asia/Shanghai）。取代 2026-12-23「C1–C8 尚未提供」的旧口径。
+> 现行口径：**SDK 侧 C1–C8 通用托管原语已存在于当前源码打出的本地 `0.1.0-preview.3` 包中；Mars 侧只完成了 C1 配置适配层等基础接线，其余功能内部仍在接线/验证，不是可用功能。** 包尚未发布到公共 NuGet。
 
-截至 2026-12-23：三项功能的纯逻辑内核、状态模型（高亮 tracker、选择栏 presenter、cameo 来源决策、长按拖框 gesture、批量上车 session）以及 `UI/Config` 严格配置加载器已实现，并通过 71 项不引用 SDK 包的独立检查（含 3 组 INI 驱动内核的纯契约场景）。但以下 C1–C8 的公开宿主绑定仍不足：引擎最终配置源、真实 ART/素材访问、通用图像绘制与世界中对象亮度钩子、选择模型操作、指针手势、通用货舱/乘客关系读与通用复制玩家命令通道均未在 C# 侧接通（或根本未在公开 UI 面实现）。`RestoreRedraws`、`CommitIntent`、分配计划、cameo 来源选择等只是纯意图/决策，纯配置加载器也不等于运行时读取已接线。
+## 1. 结论
 
-## 已核对的当前事实（2026-12-23）
+- **SDK 通用层（已存在，本地 preview.3 包）**：C1–C8 的通用对象/关系读取、本地选择读写、本地呈现贡献、本地素材句柄/图像绘制入口、原始指针手势与通用复制玩家命令通道均已在 `Oreo.Extensions.Sdk` / `Oreo.Extensions.Sdk.Raw` / `Oreo.Extensions.Bindings` 托管程序集中提供（包内三 DLL 齐备）。这些是**通用原语**，不按 Mars 功能命名；它们不等于 Mars 功能已实现或已在真实对局中验证。
+- **Mars 基础集成（本次已完成并检查）**：`UI/Config/MarsFeatureIniSource.cs` 与 `UI/Config/MarsFeatureConfigCache.cs` 把 C1 的 `ExtensionContext.TryReadFeatureIni`（最终合并 rules 的 category-4 功能节）与 `OreoFeatureConfigEpoch` 接入三个既有纯加载器。`tests/UI.IntegrationChecks` 14/14 通过（进程内假 `OreoHostApi`，无游戏宿主）；`tests/UI.CoreChecks` 71/71 通过（刻意不引用 SDK）。
+- **Mars 运行时**：SelectionHighlight 已由并行功能变更交付真实组件 `mars.ui.selection_highlight@1.0.0#1`（NativeAOT/CoreCLR manifest 均登记），实际消费 C1 配置、C2 本地选中只读与 C5 本地呈现贡献，状态为「已接线，部分验证」（NativeAOT 真实静音客户端曲线/回读/取消清除/禁用与非法配置不生效/PPM 像素提亮，CoreCLR 产品包可加载/读配置；带 C5 能力限制，非完整验收，详见其说明书与 [release/status.md](release/status.md)）。C3、C4、C6、C7、C8 仍未被 Mars 功能接线；`UnitFilterBar`/`BatchBoarding` 仍只有纯内核/加载器。本基础集成任务**没有运行游戏宿主、没有做像素/输入/权威复制验证**，也不把假宿主集成检查当作引擎功能完成。
 
-- **C# SDK 是窄白名单代理，不是完整对象绑定**：`TypedApi.Techno` 包装 subject 句柄，经 Host `Get` 暴露 Health、Strength、Category、X/Y/Z、Cloaked、Target、TypeReference、TypeNameHash、Owner、Mission、Rank、Ammo 等；`OreoProperty`/`OreoAction` 是固定清单。没有乘客名单/容量/可接纳关系、类型字符串 ID/ART 字段、当前选中集合或过滤操作。`[OreoTypeExtension]`/`IniValue` 也仅按类型类别+类型哈希读该类型最终 INI 键，没有全局功能节源。
-- **引擎内部已有通用数据/基础函数**（不代表 C# 已可用）：
-  - `sim/passenger.rs` 的 `PassengerCargo` 有乘客稳定 ID 列表、已载人数、各乘客尺寸与容量/余量；`rules/object_type.rs` 的 `ObjectType` 有 `passengers`、`size_limit`；`can_enter_transport`、`board_passenger` 是通用判定/执行函数。
-  - 引擎扩展模块属性层已有通用属性名 `Passengers`、`SizeLimit`（`sim/ext_modules/props.rs`）；原子动作表已有 `AddPassenger` 1019（`sim/ext_modules/actions.rs`）。后者是扩展模块动作，不等同于 UI 可用的已复制玩家命令。
-  - `rules/art_data.rs` 读取最终 rules/ART 的 `Image=`、`Cameo=`、`AltCameo=`、`CameoPCX=` 等，类型/ART 对象本身承载元数据。
-  - 引擎输入层已有选中状态/选择分发；世界呈现管线内部绘制 SHP、VXL、Anim 等。
-- **实际 C# UI 路径能力有限**：`UiNode` + `UiBridge`/`ExtUiHost` 是本地覆盖层，真实宿主主题为实心填充 + BitFont 字形；协议中虽有 Image/External 形状，实际路径未向 C# 提供任意 PCX/SHP 纹理绘制。覆盖层不能修改世界对象的绘制亮度。宿主回传给扩展的事件实际为 Hover/Click/FocusChanged 等节点事件，不是带按住/拖动/取消的原始指针流。
-- **UI 世界写命令仍窄**：当前只有实验性 `GrantCredits` UI 命令（NativeAOT 证据；D21 `PARTIAL` 窄 MVP）；没有可供 C# UI 发起既有进车/移动等玩家命令并参与权威复制的通用通道。
+## 2. C1–C8 能力矩阵
 
-## 通用绑定需求（替代此前看似按功能定制的名称）
+| 需求 | SDK 本地 preview.3 包中已有的通用原语（托管侧） | Mars 侧当前状态（2026-12-26） | 边界 / 本轮未证明 |
+|---|---|---|---|
+| **C1 功能级 INI 配置** | `ExtensionContext.TryReadFeatureIni`（最终合并 category-4，`Found`/`Missing`/`Empty`/`HostUnavailable`/`RulesUnavailable`/`AccessRefused`/`InvalidArgument`/`HostError`）；`FeatureIniSchema`/`TypedFeatureSection`/`OreoFeatureValue<T>` 类型化读取；`OreoFeatureConfigEpoch`（`Initialized`/`Reinitialized`/`ScenarioChanged`/`ScenarioRestored`/`Invalidated`/`Shutdown` 代际）与 `OreoFeatureConfigCache<T>` | **配置层已接线**：`MarsFeatureIniSource : IMarsIniSource` + `MarsFeatureConfigCache<T>`；三个纯加载器（`UiSettingsLoader`）已通过真实 SDK 读取通道在假宿主上驱动；`docs/ini/mars.example.ini` 改为引擎可读的物理节 `[Oreo.Extensions.Mars.UI.*]`；SelectionHighlight 真实组件已据此读取物理节（功能任务报告 NativeAOT 静音真实客户端默认/禁用/非法配置的证据） | 本基础任务的假宿主检查只证明托管读取/适配/缓存/校验；真实客户端证据仅覆盖 SelectionHighlight 的配置场景，未在真实宿主验证 UnitFilterBar/BatchBoarding 三节最终合并值、真实场景切换/恢复或 C1 全部宿主状态；不提供规则热重载 |
+| **C2 通用本地选择模型只读** | `ExtensionContext.Selection` → `ExtensionLocalSelection`；`LocalSelectionSnapshot`（有序本地选中集合、revision/epoch、Pending/Committed/Inactive 阶段等）及宿主异常/状态类型 | SelectionHighlight 真实组件在 `HookFrameEnd` 消费 `ExtensionContext.Selection` 有序快照（功能任务报告真实静音 NativeAOT 选中 revision 变化与 4 个对象跟踪、取消选中清除）；`UnitFilterBarPresenter`/分组/代表选择仍是纯模型，未接线 | SelectionHighlight 的已测场景不等同 UnitFilterBar 的选择过滤；未全面证明暂停/切图/重放/观察者/逻辑选中等所有快照边界；`UnitFilterBar` 未接线 |
+| **C3 通用本地选中变更** | 同一 `ExtensionContext.Selection` 的通用本地操作：`LocalSelectionOperation`（Replace/Add/Remove/Clear）、`LocalSelectionReceipt`/状态与拒绝原因；只影响本地选择呈现/权威本地选择路径，不写未声明网络包 | `UnitFilterBarCore` 的“点击应取消哪些己方对象”纯集合决策；未调用本地选择服务 | 未验证真实点击过滤、引擎准入/事件/联机语义；Mars 未接线 |
+| **C4 通用本地素材访问与图像绘制** | `UiImage` 类型化本地素材句柄（`TryCreate`、`Kind`、`Frame`、`Info`/`UiImageStatus`：Pending/Ready/Found/Missing/Failed/Limit/Unsupported/Invalid；名称解析/解析状态由宿主图片管线回报），配合扩展覆盖层的 Image/本地呈现绘制入口；支持格式与限制见 SDK `UiImage.cs` 文档 | `UnitCameoResolver`（ART Image/ID、CameoPCX→Cameo→CameoFile→占位→引擎默认→黑底优先级）、九宫格/布局/容量均为纯决策；未创建 `UiImage`、未绘制真实 cameo/边框 | 未做真实客户端像素/截图/素材解码证明；Mars UI 未接线；`UiDrawList.AddSprite` 原型仍不等同于真实宿主路径 |
+| **C5 通用本地逐对象呈现贡献与重绘** | `ExtensionContext.LocalPresentation` → `ExtensionLocalPresentation`；`LocalPresentationContribution(Subject, TintRgb, IntensityMilli, Hidden)` 与 `LocalPresentationReceipt`/快照；仅本地绘制贡献（tint 按 RGB565 OR 入、强度千分位叠加、隐藏仅本地），不进入模拟/哈希/存档/网络；含容量/范围与恢复拒绝语义 | SelectionHighlight 真实组件在 `HookFrameEnd` 提交/清零贡献并 `TryGetState` 回读；功能任务报告真实静音 NativeAOT 脉冲峰值/清零、回读 generation/epoch/条目一致及 PPM 像素提亮差异 | 受 C5 限制：仅加性亮度（参考日光 1000 归一化计算 `PeakPercent`/`MaxIntensity`）；无独立 building-anim 目标，`ApplyToBuildingAnims=false` 保守排除整个建筑类别（无法只关动画而保留本体提亮）；激活态 cloaked/force-shield/iron-curtain 抑制、飞机/建筑类别与 CoreCLR 完整脉冲未在真实客户端验证；本基础任务未做像素证明 |
+| **C6 通用原始指针手势路由** | `ExtensionContext.LocalGestures` → `ExtensionLocalGestures`（`IDisposable`）；`GestureEvent`（`Down`/`Move`/`Up`/`Cancel`、按钮/修饰键/坐标/时间/指针）、`GestureCapture`、Poll/TryPoll 与捕获/释放接口；观察默认不吞原版输入，取消补齐终态 | `BatchBoardingGesture` 长按/死区/拖拽矩形/取消策略与 `BatchBoardingSession` 冻结/提交意图均纯实现；未订阅真实手势 | 未用真实 OS 输入证明短按不被吞/长按捕获/右键取消/失焦取消；Mars 未接线 |
+| **C7 通用对象/类型只读属性与关系** | `World.CanEnterTransport(passengerId, transportId)`、`World.EntityStoreContains`；生成 `ReadQueryProxy.CanEnter` + 生产 `HostReadQueryBridge`（活对象校验、`Ok(true/false)`、`InvalidArgument`/`Unavailable` 区分）；`Techno.PassengerCargoCapacity/Count/TotalSize/CanAccept/IsEmpty/Passengers`；主句柄 `ObjectType.Passengers`/`SizeLimit`、`Techno.StableId` 等 | `BatchBoardingCore` 分配（BalancedRoundRobin/FillFirst、跳过不可接纳/耗尽）以调用方注入的稳定身份/容量/可接纳判定为输入；未查询真实载具/乘客 | 假宿主/纯测试不证明真实载具容量/乘客名单/可接纳布尔在活世界中正确；`CanEnter` 只有布尔/通用状态，不含细分拒绝原因；Mars 未接线 |
+| **C8 通用玩家命令通道（权威复制）** | `ExtensionContext.PlayerCommands` → `ExtensionPlayerCommands`；`PlayerCommandAction`（EnterTarget/MoveToObject/Stop 白名单）、`PlayerCommandReceipt`、`PlayerCommandOutcome`/`Executed`/`Refused` 与细化拒绝原因、提交/轮询接口；引擎拥有并校验/复制/回执，不由扩展注册动作 | 只有 `BoardingCommitIntent`/确定性分配建议的纯意图；未提交任何命令 | 本任务未验证真实单机/联机双端、save/replay、拒绝回执或 NativeAOT/CoreCLR 实际复制；Mars 未接线 |
 
-| 需求 | 性质 | 应提供的通用能力 | Mars 自己实现的部分 | 验收口径 |
-|---|---|---|---|---|
-| C1 通用功能级 INI 配置源 | 配置绑定 | 官方只读功能节最终配置（合并/覆盖后）：节/键、存在性、字符串原值；缺键与显式空可区分；场景/重载/epoch 语义；或官方扩展配置注册 | 三节键表、默认、类型/范围/枚举/颜色/跨键校验、失败禁用策略（已由 `UI/Config` 纯实现） | 引擎源可驱动 Mars 加载器；无节/缺键取默认；非法值确定性报告；换图不沿用旧值 |
-| C2 通用本地选择模型只读 | 选择/对象模型绑定 | 当前本地选中集合的稳定对象引用/句柄、类别、所有者、存活/在图上等；按引用取类型对象与最终规则/ART 元数据；顺序有文档保证 | 选择栏仅取己方 Techno 的分组/隐藏/代表判定；高亮跟踪与批量上车冻结快照 | 不读私有内存；暂停/切图/取消选择后一致 |
-| C3 通用本地选中变更 | 选择模型操作 | 引擎提供的本地 select/deselect/替换选中集操作或官方事件状态接口，遵守本地呈现边界 | 点击某格保留同组己方、取消其他己方选中的目标集合（已实现纯决策） | 只改本地选中/呈现；不向权威模拟写、不发未声明网络包；双后端一致 |
-| C4 通用本地 UI 素材访问与图像绘制原语 | 资源/渲染原语 | 对游戏资源做通用探测/加载/缓存访问（PCX/SHP 等）；在本地扩展覆盖层提交任意图片/纹理四边形或像素面的通用绘制原语。**不提供 cameo 专用或九宫格专用 API** | Cameo 选择优先级（`UnitCameoResolver` 已完成纯决策）、九宫格切片/边条延展/四角/中心留空、布局、颜色、选中黄框全部由 Mars 实现 | 原语可绘制任意测试纹理/真实 cameo/边框素材；Mars 像素结果正确；缺失可回退不崩；仍 LocalPresentationOnly |
-| C5 通用世界对象绘制参数钩子 | 渲染扩展点 | 在 SHP/VXL/公共 Voxel/Anim 等绘制处允许扩展基于只读对象状态调整本次局部绘制参数（如亮度/tint）并请求重绘；提供必要的通用只读对象状态（选中、显隐过渡、护盾、铁幕等） | 曲线/叠加公式/抑制开关/选中 tracker/残影重绘意图均已实现纯内核 | 逐帧结果匹配 Mars 规则；不写永久光照缓存；取消/销毁无残影；纯本地 |
-| C6 通用指针手势输入路由 | UI 输入能力 | 给扩展本地覆盖层/功能提供按下、按住计时、移动、释放、取消/失活及坐标/时间；供功能选择订阅，不阻断原版短按/地图操作 | 长按阈值、死区、矩形归一、短按让位/取消、预览与提交意图（gesture/session 已纯实现） | 原版短按/点击不被吞或延迟；取消零命令；真实客户端事件可送达 Mars 适配层 |
-| C7 通用对象/类型只读属性与关系 | 对象模型只读绑定 | 对象实例货舱状态：当前乘客稳定引用列表、已载数量、已用/剩余容量；类型静态：`Passengers`、`SizeLimit` 等；通用可接纳关系/谓词（对接引擎既有规则）；类型 ID 与最终配置/ART 字段。**不是 BatchBoarding 专用查询 API** | 候选策略：己方/类别过滤、范围命中、按剩余容量构造 `BoardingCarrierSlot`、稳定排序与分配时跳过不可接纳 | 满员/不可接纳/非己方按规则排除；只读值来自权威对象；不读私有内存 |
-| C8 通用玩家命令通道（扩展 UI 可发起且权威复制） | 命令/权限绑定 | 暴露引擎既有玩家命令（进车/移动到对象或等价任务）为 UI 可发起的有界、有序、去重、带回执的权威复制通道；NativeAOT/CoreCLR 可转发，replay/save 语义明确。**不是为批量上车造专用协议**；扩展模块内部本地动作 `AddPassenger` 不能未经复制/授权语义直接冒充 | 仅给出“单位→载具”的确定性分配建议并逐个/批量提交通用命令；结果由权威执行决定 | 单机与真实双端权威状态一致；不靠 UI 本地改乘客；拒绝有反馈；容量/上限/顺序符合通道契约 |
+> 表中 SDK 原语名称来自本机 `I:\vera\extensions\src\Oreo.Extensions.Sdk\*.cs` 与打包出的 preview.3 托管程序集。SDK 源码与 Oreo 引擎不在本仓库本次改动范围内。
 
-## 职责分界
+## 3. Mars 已接线的 C1 配置层（细节）
 
-- **SDK/引擎通用层**：对象/类型模型与属性、关系只读查询、选择模型、配置源、资源与图像绘制原语、渲染/输入扩展点、玩家命令通道。
-- **Mars 功能层**：单位选择栏的分组/布局/九宫格/cameo 优先级/点击过滤；SelectionHighlight 的曲线/抑制/tracker；批量上车的长按拖框/冻结/分配策略。
-- 不为 `UnitFilterBar`、`SelectionHighlight`、`BatchBoarding` 分别新增同名专用引擎 API；任何新数据应加入通用对象模型并带稳定 ID/只读权限/布局与测试。
+- **节映射**：纯加载器与说明书使用逻辑节名 `Mars.UI.<Feature>`（`MarsFeatureIniSource.LogicalSectionPrefix`）；引擎最终合并 rules 实际读取的是物理节 `Oreo.Extensions.Mars.UI.<Feature>`（`PhysicalSectionPrefix = "Oreo.Extensions." + LogicalSectionPrefix`）。`MarsFeatureIniSource.ToPhysicalSection` 只接受 ASCII 大小写精确的 `Mars.UI.<非空>` 逻辑名；已带前缀、大小写不符或其它节名确定性抛 `MarsConfigException`，不会静默当作缺节默认。
+- **存在性保真**：`Found` → `TryGetValue` 返回 `true` 与原值（不裁剪、不改写）；`Empty`（作者写 `Key=`，含后续层清空先前非空值）→ 返回 `true` 且 `rawValue == ""`；`Missing`（无节/无键）→ 返回 `false` 且 `null`，纯加载器采用文档默认。`Empty` 是否等价于默认由各加载器文档规定（当前数值键空值取默认；字符串键如 `FrameAsset=` 保留显式空串语义）。
+- **失败关闭**：`HostUnavailable`、`RulesUnavailable`、`AccessRefused`、`InvalidArgument`、`HostError` 一律抛 `MarsConfigException`（`Section` 为逻辑节、`Key`、`RawValue=null`、`Reason` 含宿主状态名），不返回 `Missing`/空值/默认；调用方捕获后记录并禁用功能，禁止半初始化。
+- **代际与缓存**：`MarsFeatureConfigCache<T>(Func<IMarsIniSource,T> loader).Get(MarsFeatureIniSource source)` 在加载前捕获 `OreoFeatureConfigEpoch.Current`，只有缓存代际等于当前 `Generation` 才复用同一解析实例（零宿主读取）；代际变化后先清空旧缓存再完整重读/重校验一次。显式 `OreoFeatureConfigEpoch.Invalidate()` 或 `cache.Invalidate()` 同样强制重读。新代际加载失败（非法配置或宿主错误）不缓存任何结果、不保留上一代可用值，下一次 `Get` 重试。`ScenarioRestored` 也保守重读；所有重读都针对宿主当前已加载 rules，**不表示规则热重载**。
+- **验证**：`tests/UI.IntegrationChecks`（真实 `Oreo.Extensions.Sdk` 包 + 真实 `Oreo.Extensions.Mars.UI` 程序集 + 进程内假 `OreoHostApi`）覆盖 14 组：物理节映射/哈希/category-4、Found 原值逐字、Missing/Empty/Found、全键三加载器、模板默认、非法/跨键定位、五种宿主失败、非法参数无宿主访问、同代复用、新场景/恢复/显式失效/生命周期代际重读、失败不缓存/不回退、同代并发只加载一次。**仅托管 SDK 读取层 + Mars 适配层行为，不是引擎运行证据。**
 
-## 绑定层自动生成性（评审建议）
+## 4. 本地包与可复现性
 
-- **可机械生成**：属性/动作 ID 与枚举、C ABI wire struct/offset/size 断言、handle/ref 类型、C# 强类型代理与只读访问器、部分 Rust 普通字段 getter 胶水、文档键表与编解码/布局向量测试。现有 `tools/abi_gen` 已从 `specs/api/oreo-ext-api-v0.json` 生成 `Raw/Abi.g.cs`；但 `TypedApi.cs` 与引擎 Host 分发仍手写，易漂移。
-- **需要声明 + 手写语义后端**：`Passengers` 列表/余量、`CanEnter` 关系、玩家进车命令的授权/复制/回执、选中过滤、逐对象渲染钩子、指针手势路由、资源探测加载与真实图像绘制后端。生成器只生成强类型包装/签名，引擎适配器调用已有正确语义函数（如 `can_enter_transport`、`board_passenger` 所在的通用层）并明确安全等级。
-- **建议单一来源**：以 Rust 导出描述/统一对象模型 schema 为源，自动产出 Rust 分发胶水 + C ABI + C# 强类型对象代理 + 布局/编解码测试；手写后端只保留语义、权限、渲染/输入钩子。先做低风险只读数据绑定（类型/ART 字段、乘客名单/容量），再接命令与钩子。详见主仓阶段评审 §28.12。
+- `Directory.Build.props` 的 `OreoExtensionsPackageVersion` 为 `0.1.0-preview.3`；根 `nuget.config` 只把 `I:\vera\artifacts\round86\mars\loop0\packages` 列为包源（无公共 NuGet）。
+- 本次实测包：`Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg` 3,391,983 B，SHA-256 `a3c3ea20f9e8b67188b4f6c77b0632d27b4cea2b6a98f31f54e660263215cc71`（内嵌 Sdk/Raw/Bindings 三 DLL）；`Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` 54,104 B，SHA-256 `64e546221c41267df8103e680073659a04c7a3fbcd5a96a7754ddc6bebb2d281`（仅 analyzer）。
+- 还原/构建实测结果与缓存清理步骤见根 [README](../README.md) 的「构建与检查」节与 [release/status.md](release/status.md)。
 
-## 评审优先级与当前状态
+## 5. 仍然不能宣称的内容
 
-C1 是 H1 的前置；C4 的通用图像绘制与 C5 的通用渲染钩子是两项复刻功能的关键；批量上车依赖 C6 通用手势输入、C7 通用货舱/容量关系绑定和 C8 通用复制命令通道。当前 Mars 纯内核/状态机/加载器已提交 `63399d8` 并通过 71 项独立检查，但**无真实组件注册、无官方宿主绑定接线、无引擎/像素/输入/联机证据；功能仍不可用**。
+- Mars 的 `UnitFilterBar`、`BatchBoarding` 仍无运行时组件接线，**不可用**；C1 配置适配器可用不等于任何玩法已在游戏内生效。`SelectionHighlight` 真实组件已接线并取得带限制的部分验证，**不是完整验收**；其完整边界、限制与证据以 [features/ui-selection-highlight.md](features/ui-selection-highlight.md) 为准。
+- 本次基础集成没有启动游戏、没有验证真实宿主的 `IniValue` 返回、场景 epoch 转发、选择/素材/高亮/手势/命令行为；也没有 NativeAOT/CoreCLR 运行时加载包或像素/联机证据。NativeAOT publish 与 CoreCLR build 成功只证明本地包可编译/发布。
+- 不提供规则热重载；不把 `OreoFeatureConfigEpoch` 的托管代际计数当作引擎状态或联机同步数据。
+
+## 6. 历史记录
+
+2026-12-23 的审计口径（当时只有 preview.1/preview.2 旧包，C1–C8 在 SDK 公开面缺失，Mars 仅纯内核 71 项检查）已被本页取代；当时的审计正文保留在主仓 `artifacts/round86/mars/PRIMITIVES-AUDIT.md`（不在本仓库）。本页只描述当前本地 preview.3 包与 Mars 基础接线状态。

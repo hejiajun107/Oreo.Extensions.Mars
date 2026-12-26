@@ -8,9 +8,12 @@
     <AssemblyName>Mars.UI.CoreChecks</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 只编译 UI/Core 与 UI/Config 的纯源码；刻意不引用 SDK 包，SDK 迭代/发包不阻塞本检查。 -->
+    <!-- 只编译 UI/Core 与 UI/Config 的纯源码（MarsIni/UiSettingsLoader）；刻意不引用 SDK 包，
+         SDK 迭代/发包不阻塞本检查。UI/Config 里的 SDK 宿主适配器
+         MarsFeatureIniSource/MarsFeatureConfigCache 由 tests/UI.IntegrationChecks 经真实包检查。 -->
     <Compile Include="..\..\UI\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
-    <Compile Include="..\..\UI\Config\*.cs" Link="Config\%(Filename)%(Extension)" />
+    <Compile Include="..\..\UI\Config\MarsIni.cs" Link="Config\MarsIni.cs" />
+    <Compile Include="..\..\UI\Config\UiSettingsLoader.cs" Link="Config\UiSettingsLoader.cs" />
     <None Include="..\..\docs\ini\mars.example.ini" Link="mars.example.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
