@@ -22,6 +22,7 @@ internal static class Program
         CheckBatchBoardingSession();
         CheckUnitFilterBarPresenter();
         CheckCameoResolver();
+        CheckNineSlice();
         CheckConfigLoader();
         CheckIniDrivenScenarios();
         Console.WriteLine($"mars ui core checks: {_passed} passed, {_failed} failed");
@@ -884,6 +885,46 @@ internal static class Program
     }
 
     // ---------- INI configuration loader ----------
+
+    private static void CheckNineSlice()
+    {
+        Check("nineslice: 24x24 default border 8 into 200x164 yields 8 non-overlapping parts, no centre", () =>
+        {
+            var dest = new UiPixelRect(100, 1276, 200, 164);
+            var parts = NineSliceGeometry.Compute(dest, 24, 24, 8);
+            Eq(parts.Count, 8);
+            foreach (NineSlicePart p in Enum.GetValues<NineSlicePart>())
+                True(parts.Any(x => x.Part == p), "missing " + p);
+            Eq(parts.First(x => x.Part == NineSlicePart.TopLeft).Source, new UiPixelRect(0, 0, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.TopLeft).Destination, new UiPixelRect(100, 1276, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.Top).Source, new UiPixelRect(8, 0, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.Top).Destination, new UiPixelRect(108, 1276, 184, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.TopRight).Destination, new UiPixelRect(292, 1276, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.Left).Destination, new UiPixelRect(100, 1284, 8, 148));
+            Eq(parts.First(x => x.Part == NineSlicePart.Right).Destination, new UiPixelRect(292, 1284, 8, 148));
+            Eq(parts.First(x => x.Part == NineSlicePart.BottomLeft).Destination, new UiPixelRect(100, 1432, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.Bottom).Source, new UiPixelRect(8, 16, 8, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.Bottom).Destination, new UiPixelRect(108, 1432, 184, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.BottomRight).Destination, new UiPixelRect(292, 1432, 8, 8));
+            // Sum of part areas = 200*164 - centre 184*148.
+            int area = parts.Sum(x => x.Destination.Width * x.Destination.Height);
+            Eq(area, 200 * 164 - 184 * 148);
+            True(parts.All(x => x.Source.X >= 0 && x.Source.Y >= 0 && x.Source.X + x.Source.Width <= 24 && x.Source.Y + x.Source.Height <= 24));
+            True(parts.All(x => x.Destination.X >= 100 && x.Destination.Y >= 1276 && x.Destination.X + x.Destination.Width <= 300 && x.Destination.Y + x.Destination.Height <= 1440));
+        });
+
+        Check("nineslice: degenerate inputs yield empty; border clamps to image/destination half", () =>
+        {
+            var d = new UiPixelRect(0, 0, 200, 164);
+            Eq(NineSliceGeometry.Compute(d, 24, 24, 0).Count, 0);
+            Eq(NineSliceGeometry.Compute(d, 0, 24, 8).Count, 0);
+            Eq(NineSliceGeometry.Compute(new UiPixelRect(0, 0, 0, 10), 24, 24, 8).Count, 0);
+            // 24x24 image with border 8 requested, but dest only 10 wide: border clamps to 5.
+            var small = NineSliceGeometry.Compute(new UiPixelRect(0, 0, 10, 10), 24, 24, 8);
+            True(small.Count > 0);
+            Eq(small.First(x => x.Part == NineSlicePart.TopLeft).Destination.Width, 5);
+        });
+    }
 
     private static void CheckConfigLoader()
     {

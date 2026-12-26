@@ -10,7 +10,9 @@
       "kind": "nativeaot-pack",
       "path": "Pack.Mars.NativeAot/bin/Release/net10.0/win-x64/publish/OreoPack.Mars.dll",
       "components": [
-        { "id": "mars.ui.selection_highlight", "version": "1.0.0", "schema": 1 }
+        { "id": "mars.ui.selection_highlight", "version": "1.0.0", "schema": 1 },
+        { "id": "mars.ui.unit_filter_bar", "version": "1.0.0", "schema": 1 },
+        { "id": "mars.ui.batch_boarding", "version": "1.0.0", "schema": 1 }
       ]
     }
   ]

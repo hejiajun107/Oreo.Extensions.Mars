@@ -2,7 +2,7 @@
 
 Mars 是独立仓库的新扩展库，建立在现有 Oreo C# 扩展层之上，不属于 Oreo 引擎仓库或 `Oreo.Extensions.Sharp` 主仓库。扩展层只通过 NuGet `PackageReference` 消费，不使用跨仓 `ProjectReference` 或 submodule。
 
-**当前阶段（2026-12-26）：本地 `0.1.0-preview.3` 包可还原/构建；C1 配置适配与代际缓存已接入 `UI` 模块并通过无游戏宿主的集成检查；SDK 侧 C1–C8 通用托管原语已存在于该包中。** 首批三个 UI 功能的纯规则/状态机、严格 INI 加载器仍通过 71 项不引用 SDK 的独立检查；新增的 14 项集成检查用真实本地 SDK 包 + 进程内假 `OreoHostApi` 驱动真实的 `MarsFeatureIniSource` / `MarsFeatureConfigCache<T>` / `UiSettingsLoader`。**SelectionHighlight 已由并行功能变更登记为真实组件 `mars.ui.selection_highlight@1.0.0#1`，状态为「已接线，部分验证」**：其 NativeAOT 真实静音客户端证据（INI 严格读取/失败禁用、真实选中跟踪、C5 回读、脉冲强度曲线、取消清除与 PPM 像素提亮）记录在 [docs/features/ui-selection-highlight.md](docs/features/ui-selection-highlight.md) 与 [docs/release/status.md](docs/release/status.md)；受 C5 仅加性亮度（参考日光 1000 归一化）、无独立建筑动画目标（`ApplyToBuildingAnims=false` 保守排除整个建筑类别）、激活态抑制/飞机建筑/CoreCLR 完整脉冲未真实验证等限制，**不宣称完整验收**。`UnitFilterBar` 与 `BatchBoarding` 仍无运行时组件接线，**不是可用功能**；C1 适配器的基础检查是假宿主集成检查（无游戏宿主），真实客户端配置读取仅由 SelectionHighlight 功能任务证据覆盖其场景，不等于三个功能或全部 C1 宿主边界已验证；没有提交到引擎的联机命令。
+**当前阶段（2026-12-26）：本地 `0.1.0-preview.3` 包可还原/构建；档案 `UI/Features/` 已接线三项真实组件并在 NativeAOT 真实静音 debug 客户端取得部分验证。** `UnitFilterBar`（`mars.ui.unit_filter_bar@1.0.0#1`）：真实选区读取、最终 rules/ART cameo 元数据、C4 `UiImage` cameo + Mars 自绘九宫格边框 + 高亮黄框/底色像素、C3 `LocalSelection.Remove` 点击接线已证；多分组/真实鼠标点击/CoreCLR 完整交互未验。`BatchBoarding`（`mars.ui.batch_boarding@1.0.0#1`）：真实手势观察→长按 `TryCapture` 捕获→共享拖框预览→C7 真实容量查询→Planner→C8 `EnterTarget` 提交并获 `Executed=true`；**重要限制：Executed 不等于已登车（120 帧回读仍在货舱外），屏幕范围暂等同释放时本地选中快照而非几何筛选**。`SelectionHighlight`（`mars.ui.selection_highlight@1.0.0#1`）：前序任务已接线并部分验证（NativeAOT 脉冲/回读/取消清除/像素；CoreCLR 加载读配置），带 C5 限制。纯内核/加载器检查 **73 项**（新增 NineSliceGeometry）；C1 假宿主集成 **14 项**、SelectionHighlight 合同 **42 项** 均通过。**以上均为部分验证，非完整验收；CoreCLR 三项注册/配置已真实跑通，完整交互与联机未验。**
 
 ## 模块与工程
 
@@ -14,9 +14,11 @@ Mars 是独立仓库的新扩展库，建立在现有 Oreo C# 扩展层之上，
 | `Pack.Mars.CoreClr/` | CoreCLR 薄壳，组装所有模块为托管 `OreoPack.Mars.CoreClr.dll`，不写功能逻辑；已设 `CopyLocalLockFileAssemblies=true` 让真实 CoreCLR 宿主从 pack 目录解析 SDK/Raw/Bindings 与模块依赖 |
 | `Directory.Build.props` | 集中声明 SDK NuGet 版本，当前 `0.1.0-preview.3`（与本地打包源码一致） |
 | `nuget.config` | 根目录还原配置：唯一包源是本地 `I:\vera\artifacts\round86\mars\loop0\packages`；全局缓存 `F:\DevCache\nuget` 仅提供 NativeAOT 所需的 .NET 工具链包 |
-| `manifest.nativeaot.json` / `manifest.coreclr.json` | 两个后端的加载清单；当前均只登记 `mars.ui.selection_highlight` `1.0.0` schema `1`（`UnitFilterBar`/`BatchBoarding` 未登记） |
+| `manifest.nativeaot.json` / `manifest.coreclr.json` | 两个后端的加载清单；当前登记三项：`mars.ui.selection_highlight`、`mars.ui.unit_filter_bar`、`mars.ui.batch_boarding`（均 `1.0.0` schema `1`） |
 | `bridge/` | CoreCLR 原生桥接落点，二进制不入库；实际宿主加载仍需扩展层提供 `oreo_coreclr_bridge.dll` |
 | `tests/UI.CoreChecks/` | 纯内核/配置加载器检查：只编译 `UI/Core/*` 与 `UI/Config/{MarsIni,UiSettingsLoader}.cs`，刻意不引用 SDK 包 |
+| `tools/run-muted-probe.ps1` | 真实静音客户端探针（Mars NativeAOT/CoreCLR pack + 现有选择/手势驱动），部署 `assets/ui` 并采集标记/PPM/结果 JSON |
+| `tools/generate_ui_assets.py` | 生成 Mars 自有 `mars_white.png`/`uiext.pcx`/`uinocameo.pcx` |
 | `tests/UI.IntegrationChecks/` | C1 配置集成检查：引用本地 preview.3 `Oreo.Extensions.Sdk` 包与 `UI` 工程，用进程内假 `OreoHostApi` 驱动真实 SDK 读取层，不需要游戏宿主 |
 | `tests/UI.SelectionHighlightChecks/` | SelectionHighlight 纯逻辑/合同/元件辅助检查（不引用 SDK 包；并行功能变更交付） |
 | `docs/` | 模块/功能说明书、INI 模板、SDK 能力与接线状态、发布状态 |
@@ -96,9 +98,9 @@ catch (MarsConfigException ex)
 
 | 功能 | 来源 | 归属 | 当前状态（2026-12-26） | 说明书 |
 |---|---|---|---|---|
-| 单位选择栏（3×3 单位分组过滤面板） | 行为复刻，参考 `UnitFilterPanel` / `UnitFilterButton` / `UnitGroup` | `UI` | 纯内核+展示模型+cameo 来源解析+严格加载器（71 项）与 C1 适配器已具备；**无运行时组件/真实素材/绘制/选中接线，不可用** | [ui-unit-filter-bar.md](docs/features/ui-unit-filter-bar.md) |
+| 单位选择栏（3×3 单位分组过滤面板） | 行为复刻，参考 `UnitFilterPanel` / `UnitFilterButton` / `UnitGroup` | `UI` | **已接线，部分验证**：真实组件已登记；NativeAOT 真实静音客户端验证配置/选择、cameo+九宫格+高亮像素、C3 Remove 调用；详见说明书 §6 | [ui-unit-filter-bar.md](docs/features/ui-unit-filter-bar.md) |
 | SelectionHighlight（柔和的选中脉冲高亮） | 行为复刻，参考 `GeneralHooks/SelectionHighlight.cs` | `UI` | **已接线，部分验证**：真实组件 `mars.ui.selection_highlight@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest 并经 `MarsFeatureIniSource`/`MarsFeatureConfigCache<T>` 严格读配置；NativeAOT 真实静音客户端已验证默认脉冲/回读/取消清除/禁用与非法配置不生效/PPM 像素提亮，CoreCLR 产品包可加载/读配置；受 C5 仅加性亮度（参考日光 1000）、无独立建筑动画目标（`ApplyToBuildingAnims=false` 保守排除整个建筑类别）、激活态抑制/飞机建筑/CoreCLR 完整脉冲未真实验证等限制，**非完整验收**（详见说明书 §7–§9） | [ui-selection-highlight.md](docs/features/ui-selection-highlight.md) |
-| 批量上车（长按进入载具后拖框自动分配） | 新功能，非迁移 | `UI` | 分配内核+手势/会话状态机+严格加载器（71 项）与 C1 适配器已具备；**无运行时组件/真实手势/容量查询/预览绘制/权威命令接线，不可用** | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
+| 批量上车（长按进入载具后拖框自动分配） | 新功能，非迁移 | `UI` | **已接线，部分验证**：真实手势捕获/共享预览/C7 容量/Planner/C8 `EnterTarget` Executed 已证；**Executed≠已登车、范围暂取选中快照、非仅载具意图触发**；详见说明书 §7 | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
 
 INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理节名见上；键的缺省、空值、合法范围、非法值禁用语义以各说明书和 `UiSettingsLoader` 为准。纯加载器 `MarsIniDocument` 仍是模板/工具/无 SDK 检查用的纯文本解析器，不是引擎最终配置源；运行时来源是 `MarsFeatureIniSource`。C1–C8 的 SDK 原语清单与 Mars 接线边界见 [`docs/sdk-capabilities.md`](docs/sdk-capabilities.md)。
 
@@ -109,7 +111,7 @@ INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理�
 | 位置 | 已实现内容 |
 |---|---|
 | `UI/Core/SelectionHighlightCore.cs`、`SelectionHighlightTracker.cs` | 配置范围校验、520ms 默认强度曲线、亮度叠加与上限、隐形/护盾/铁幕抑制判定；选中对象独立跟踪、强度变化/首次/完成报告、取消选中残影“仅对仍存活同身份对象重绘”的意图、地址槽复用/清理/时钟回绕 |
-| `UI/Core/UnitFilterBarCore.cs`、`UnitFilterBarPresenter.cs`、`UnitCameoResolver.cs` | 配置范围校验、3×3 默认/自定义布局公式、己方分组/隐藏/同组代表、点击应取消选中的己方对象集合；展示模型仅排序后分组键集合变化才重建，同集合保留旧顺序/代表，支持容量截断与 Reset；ART 节 Image/ID 回退、SHP 名归一、CameoPCX→Cameo SHP→CameoFile SHP→Mars 占位 PCX→引擎默认 SHP→黑底的逐级可用性探测优先级（不加载/绘制） |
+| `UI/Core/UnitFilterBarCore.cs`、`UnitFilterBarPresenter.cs`、`UnitCameoResolver.cs`、`NineSliceGeometry.cs` | 配置范围校验、3×3 默认/自定义布局公式、己方分组/隐藏/同组代表、点击应取消选中的己方对象集合；展示模型仅排序后分组键集合变化才重建，同集合保留旧顺序/代表，支持容量截断与 Reset；ART 节 Image/ID 回退、SHP 名归一、CameoPCX→Cameo SHP→CameoFile SHP→Mars 占位 PCX→引擎默认 SHP→黑底的逐级可用性探测优先级（不加载/绘制） |
 | `UI/Core/BatchBoardingCore.cs`、`BatchBoardingGesture.cs`、`BatchBoardingSession.cs` | 配置范围校验、稳定身份排序、`BalancedRoundRobin`/`FillFirst` 分配、不可接纳跳过/容量耗尽未分配、禁用/非法输入拒绝；本地指针按下/长按阈值/死区/拖拽矩形归一/释放提交或原版短按或取消/右键与外部取消；会话在首次进入批量模式时冻结升序单位句柄、有效释放产出 `BoardingCommitIntent`（最终归一化屏幕范围+冻结单位），取消/短按不产出并清空，预览关闭仍保留提交范围 |
 | `UI/Config/MarsIni.cs`、`UiSettingsLoader.cs` | `IMarsIniSource` 只读键源接口；严格布尔/整数/枚举/RGB/RGBA 解析；三节全部键映射到已验证设置对象；缺节/缺键/空值默认；非法值抛带节/键/原值/原因的 `MarsConfigException`；跨键约束（Columns×Rows、PeakExtraIntensity≤MaxIntensity）拒绝；纯文档解析器支持模板检查 |
 | `UI/Config/MarsFeatureIniSource.cs`、`MarsFeatureConfigCache.cs` | C1 真实 SDK 配置通道适配（逻辑节→物理节、Found/Empty/Missing 保真、宿主失败关闭、无效参数拒绝）与基于 `OreoFeatureConfigEpoch` 的代际解析缓存（同代复用、代际重读、失败不缓存/不回退、显式失效、线程安全）；由 `tests/UI.IntegrationChecks` 14 项覆盖 |
@@ -121,7 +123,7 @@ INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理�
 dotnet run --project tests\UI.CoreChecks\UI.CoreChecks.csproj -c Release --nologo
 ```
 
-2026-12-26 实测：`mars ui core checks: 71 passed, 0 failed`（exit 0）。其中 cameo 解析 7 组、会话 7 组、presenter 4 组、INI 驱动纯内核的 3 组契约场景均在列：自定义高亮 INI → tracker/Core 曲线；自定义选择栏 INI → 布局/容量/presenter/过滤；自定义批量上车 INI → 长按会话产出范围与冻结单位 → `FillFirst` 分配计划。模板检查已改为验证物理节 `[Oreo.Extensions.Mars.UI.*]` 并把节头映射回逻辑名喂给无 SDK 加载器。纯检查只证明规则/状态机/严格解析/内存契约，不证明真实 harness 中引擎读取到这些值、真实素材探测/绘制、像素、输入或联机权威执行；`CommitIntent`/分配计划只是意图，不会发送到游戏。SelectionHighlight 的真实组件接线与真实静音客户端部分验证由并行功能任务另行提供证据；其余 `UnitFilterBar`/`BatchBoarding` 仍只有纯内核/加载器。
+2026-12-26 实测：`mars ui core checks: 73 passed, 0 failed`（exit 0）。其中 cameo 解析 7 组、会话 7 组、presenter 4 组、INI 驱动纯内核的 3 组契约场景均在列：自定义高亮 INI → tracker/Core 曲线；自定义选择栏 INI → 布局/容量/presenter/过滤；自定义批量上车 INI → 长按会话产出范围与冻结单位 → `FillFirst` 分配计划。模板检查已改为验证物理节 `[Oreo.Extensions.Mars.UI.*]` 并把节头映射回逻辑名喂给无 SDK 加载器。纯检查只证明规则/状态机/严格解析/内存契约，不证明真实 harness 中引擎读取到这些值、真实素材探测/绘制、像素、输入或联机权威执行；`CommitIntent`/分配计划只是意图，不会发送到游戏。SelectionHighlight 的真实组件接线与真实静音客户端部分验证由并行功能任务另行提供证据；其余 `UnitFilterBar`/`BatchBoarding` 仍只有纯内核/加载器。
 
 ## 外部依赖：只有 NuGet 包
 

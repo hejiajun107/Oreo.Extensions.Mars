@@ -3,7 +3,7 @@
 - 更新：2026-12-26 18:03（Asia/Shanghai）
 - 基线：`I:\Oreo.Extensions.Mars` `ae5a5ae` 工作区 + 本次基础集成未提交改动 + 并行 `mars-highlight-w1` 的 SelectionHighlight 未提交改动；依赖 `I:\vera\artifacts\round86\mars\loop0\packages` 的本地 `0.1.0-preview.3` 包（来自 `Oreo.Extensions.Sharp` 当前源码的本地打包产物，未发布公共 NuGet）。
 - 范围：基础集成任务（C1 配置适配/代际缓存、本地包构建接线与基础文档）由 `mars-integration-base-w1` 完成；SelectionHighlight 真实组件、manifest 登记、功能说明书与真实客户端证据由 `mars-highlight-w1` 完成并在本文件引用。**本基础任务没有启动游戏宿主或修改 `I:\vera\Oreo`、SDK、生成器源码；没有提交 commit。**
-- 总体结论：构建/无宿主检查全部通过；SelectionHighlight 为「已接线，部分验证」（NativeAOT 真实静音客户端有配置/曲线/回读/取消/像素证据，带 C5 限制，非完整验收）；`UnitFilterBar` 与 `BatchBoarding` 仍不可用。
+- 总体结论（2026-12-26 20:22 更新）：构建/检查全部通过；SelectionHighlight 为「已接线，部分验证」（NativeAOT 真实静音客户端有配置/曲线/回读/取消/像素证据，带 C5 限制，非完整验收）；**UnitFilterBar 与 BatchBoarding 已接线为真实组件并登记两个 manifest，均有 NativeAOT 真实静音客户端部分证据与明确限制，非完整验收**（此前“仍不可用”为历史快照）。
 
 ## 1. 状态一览
 
@@ -82,3 +82,14 @@
 - NativeAOT publish 依赖机器预填充缓存；未测试完全离线/空缓存 NativeAOT；CoreCLR 真实加载依赖 `bridge/oreo_coreclr_bridge.dll` 与匹配清单，桥接二进制不入库。
 - 预览.3 为同版本号重新打包：若任何工具使用旧缓存中的 `0.1.0-preview.3`，会出现缺少 C1–C8 新类型的编译错误；清理对应缓存或使用新 `NUGET_PACKAGES`。
 - 本文件的时间/哈希是本次最终工作区构建快照；后续改动或重建后以新证据为准。
+
+
+## 7. 2026-12-26 20:22 更新：UnitFilterBar / BatchBoarding 接线与真实验证
+
+- **组件登记**：`UI/Features/UnitFilterBarComponent.cs`（`mars.ui.unit_filter_bar@1.0.0#1`）、`UI/Features/BatchBoardingComponent.cs`（`mars.ui.batch_boarding@1.0.0#1`）已加入 `UI` 程序集，两个 manifest 均登记三项。`docs/ini/mars.example.ini` 使用物理节 `[Oreo.Extensions.Mars.UI.*]`。
+- **构建**：`UI` Release 构建 0 警告 0 错误；`Pack.Mars.CoreClr` 构建 0 警告 0 错误（20,992 B）；`Pack.Mars.NativeAot` publish 成功（最终带连续回读版本的最终 pack 2,077,696 B，SHA-256 `56782202…`；中间态曾为 2,043,904 B / 2,040,832 B，不用于最终证据）。
+- **检查**：`tests/UI.CoreChecks` **73 passed, 0 failed**（新增 `NineSliceGeometry`2 组）；`tests/UI.IntegrationChecks` **14/14**；`tests/UI.SelectionHighlightChecks` **42/42**。
+- **真实静音客户端（NativeAOT，debug exe `I:\vera\Oreo\target\owned-worktrees\f377168b919a7d89\debug\vera20k.exe`，SHA `ed78e3d8…`；`artifacts/probes/unitbar-frame-20261226-200317`）**：UnitFilterBar 真实注册/配置/选区读取；选中 `0x167` 产生 `groups=1 keys=AMCV` 与 `images=AMCV=mcvicon.shp`；宿主解析 `uiext.pcx`（24x24）与 `mcvicon.shp`（60x48）；PPM 左下角选中前后 **2,737 像素变化**（cameo+黄框+自绘九宫格），取消后逐字节恢复；`runs/instances` 2→4 runs、11→25→19 instances。未做真实鼠标点击格/多分组/CoreCLR 完整交互。
+- **真实静音客户端（NativeAOT，`artifacts/probes/board-readback2-20261226-201831` 等）**：BatchBoarding 真实 C6 手势观察/`TryCapture` Ok/`stock gesture cancelled`/capture moves consumed；共享覆盖层预览 `200,180,28,16→200,180,40,25`；释放 `commit-intent frozen=358,359,364,365`；C7 `candidate id=359 kind=ground free=1 capacity=1 count=0`；Planner `assignments=1`（364→359）；C8 `SubmitEnterTarget accepted=true sequence=1` → `outcome kind=Executed executed=true commandFrame=47`。**边界：命令 Executed≠实际已登车，`enter-readback` 连续 120 帧仍 `actorInside=false cargoCount=0 roster=0` 并 timeout；候选/屏幕范围暂用释放时本地选中快照而非几何矩形；非仅“进入载具意图”触发；未验证联机双端/多车/存档/回放。** 详见 `docs/features/ui-batch-boarding.md` §7。
+- **CoreCLR 真实加载**：`tools/run-muted-probe.ps1 -Backend coreclr` 以 `oreo_coreclr_bridge.dll` 启动真实静音客户端，日志 `OreoPack.Mars.CoreClr 0.1.0 (abi 1.0, backend 2, components mars.ui.batch_boarding…, mars.ui.selection_highlight…, mars.ui.unit_filter_bar…)`，三项组件注册/配置/active 与 clean shutdown（exit 0）；未驱动选中/手势完整交互。
+- **证据产物**：`artifacts/probes/` 已归档 markers/ra2/console/PPM/result JSON；`tools/run-muted-probe.ps1` 与 `tools/generate_ui_assets.py` 入库，供复现。NativeAOT 工具链仍依赖本机 `F:\DevCache\nuget` 缓存；本地预览包仅来自 `I:\vera\artifacts\round86\mars\loop0\packages`，未公开发布。

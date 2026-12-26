@@ -5,10 +5,10 @@
 | 功能 ID | `mars.ui.batch_boarding` |
 | 归属模块 | `UI`（`Oreo.Extensions.Mars.UI`） |
 | 来源 | **新功能（非移植）**；长按/拖框/自动分配均为 Mars 新设计 |
-| 当前状态 | **确定性分配内核、本地手势/会话状态机与对应 INI 加载器已实现并通过独立检查；官方功能级 INI 宿主通道/引擎输入/容量查询/渲染/权威命令未接线，玩法不可用、未验证；manifest 未登记组件** |
-| INI 节 | `[Mars.UI.BatchBoarding]` |
+| 当前状态 | **已接线，部分验证（NativeAOT 真实静音客户端）**：真实组件 `mars.ui.batch_boarding@1.0.0#1` 已登记 manifest；真实手势观察→长按捕获→拖框共享预览→C7 容量查询→Planner→C8 `EnterTarget` 提交并收到 `Executed=true` 回执已验证；**但命令 Executed 不等于已登车（120 帧回读仍 actorInside=false/cargoCount=0），屏幕范围取原版选中快照而非几何交集**；详见 §7 |
+| INI 节 | 物理 `[Oreo.Extensions.Mars.UI.BatchBoarding]`（逻辑 `Mars.UI.BatchBoarding`） |
 
-> 这是新玩法提案。下文“拟议行为/草案默认值”用于明确可实现的最小闭环，触发入口、命中规则、引擎上车命令与网络复制仍需 SDK/引擎评审确认。当前不可用。
+> 这是新玩法：首批真实链路已接入并取得静音客户端证据，但存在重要简化边界（见 §7）；下文未实现部分仍是设计/评审项，不是已验收行为。
 
 ## 1. 目标体验
 
@@ -72,17 +72,21 @@
 - 回放/存档只包含已执行命令及其结果，不包含按压计时/预览；读档后无待处理手势/分配状态。若命令批次需要事务/序号语义，由 C8 的扩展命令契约定义并在实施时补入本文。
 - 相同选中快照、候选集合、容量与配置必须得出相同映射；当前满员/不可接纳对象不参与，不产生随机公平性。
 
-## 7. 当前实现状态与待评审问题
+## 7. 当前实现状态、证据与待评审问题
 
-**引擎玩法未实现、未接线；确定性分配内核、本地手势状态机与对应 INI 加载器已落地。** `UI/Core/BatchBoardingCore.cs` 实现配置范围校验，以及输入为稳定身份/剩余容量/引擎逐对可接纳判定的 `BalancedRoundRobin` 与 `FillFirst` 分配；`UI/Core/BatchBoardingGesture.cs` 按本地毫秒与指针坐标模拟：按下、长按阈值前释放返回 `Vanilla`（不得消费原版输入）、阈值后未越死区释放 `Cancel`、长按且位移超过死区（欧氏距离）进入 `Dragging` 并可给出归一化本地预览矩形、拖回死区退出预览、有效释放返回 `Commit` 意图、右键按 `CancelOnRightClick` 决定中止或保持、外部 `Cancel()` 无条件中止；默认/自定义阈值与预览关闭均已检查。`UI/Config/UiSettingsLoader.LoadBatchBoarding` 已能把 `IMarsIniSource` 中本节全部键（含策略枚举/颜色/开关）严格加载为已验证设置并通过检查。`tests/UI.CoreChecks` 已验证本文容量示例、乱序稳定、跳过/耗尽、禁用/非法参数及手势边界。这些内核不读取引擎输入、不接官方宿主 INI、不查真实载具容量、不绘制预览、不提交命令；加载器产出的设置尚未驱动运行时，`Commit` 只是意图，适配层须等 C1/C6–C8 能力后才能接线。其余交互/引擎待评审：
+**已接线，部分验证（NativeAOT 真实静音客户端；CoreCLR 已加载注册/读配置）。** 真实组件 `UI/Features/BatchBoardingComponent.cs`：C1 读物理节 `[Oreo.Extensions.Mars.UI.BatchBoarding]`；`OnRegister` 用 `ExtensionContext.LocalGestures.Subscribe()` 观察原始指针流；左键 Down 且有本地选中时进入 `BatchBoardingSession`，到达长按阈值后冻结己方单位快照；共享覆盖层（由 UnitFilterBar 的同一 `ExtensionUi` 树承载，避免双 Pump 争用）显示拖框预览并调用 `LocalGestures.TryCapture()`；右键/外部失焦按配置取消并 `Release()`；有效释放产出 `BoardingCommitIntent`。释放后重置原选中得到范围候选（**当前简化：用原版本地选中快照作为载具候选集合，公开 SDK 无相机/屏幕投影 API 做精确几何筛选**），用 `Techno.PassengerCargoCapacity/Count`、`ObjectType.CategoryValue/Naval/...` 等 C7 只读数据构造 `BoardingCarrierSlot`，由 `BatchBoardingPlanner` 产出分配，并以 `ExtensionPlayerCommands.SubmitEnterTarget(unit, carrier)` 提交通用玩家命令；轮询 `TryPoll` 终态并回读乘客/载具货舱。所有写操作只走 C3/C8 公开 API，不读私有内存、不直接改模拟。
 
-1. 引擎“点击进入载具”意图的精确输入入口，以及长按是否可能吞掉原版短按延迟；若引擎无原生手势层，需要新增可取消的按压/拖动输入路由。
-2. 范围命中以代表点还是屏幕包围盒交集；与缩放/窗口边界/最小地图 UI 的关系。
-3. 载具类别映射（尤其空军、海军、两栖、建筑载客）、同车已有不同乘客类型、盟友载具与强制上车规则如何经只读引擎判定。
-4. 长按阈值/死区默认值、取消路径与预览表现的用户体验验证。
-5. C8 通用复制命令/标准玩家命令的接口与上限、拒绝回执如何反馈；在它落地前不可上线此玩法。
-
-**会话状态机已落地（仍只是本地纯意图）。** `UI/Core/BatchBoardingSession.cs` 包装手势状态机，调用方在每次事件传入当前己方可上车单位句柄集合；在**首次达到长按阈值进入 `Ready`/`Dragging` 的同一事件**时把当时传入的句柄升序冻结为只读快照，之后拖拽中的选择变化一律忽略。有效拖框释放产出 `BoardingCommitIntent(ScreenRect, FrozenUnitHandles)`：范围取最终释放坐标的归一化屏幕矩形（即使 `ShowRangePreview=false` 也保留提交范围），句柄为冻结快照；短按 `Vanilla`、长按未越死区/拖回死区 `Cancel`、外部失活取消均不产出意图并清空冻结；右键默认取消清除，`CancelOnRightClick=false` 时保留冻结并可随后正常提交。重复句柄/空集合/非法设置被拒绝。它不读取真实引擎输入或选中、不查询候选载具/容量、不调用 Planner/不提交命令；`Commit` 只是意图数据。`tests/UI.CoreChecks` 已验证阈值事件冻结、释放事件单次跨越阈值+拖动提交、反向/拖回、右键两策略、撤销清理及“自定义 INI→会话→`FillFirst` planner”纯契约场景。真实接线仍须 C1、C6–C8。
+- **已证（NativeAOT 静音 debug 客户端 pack `f7c3c8f9…`/`14089196…` 等，`artifacts/probes/board-readback2-20261226-201831`）**：
+  - 手势观察收到真实 Move/Down/Move/Up；长按阈值 50ms 时进入 Dragging，`TryCapture` 返回 `status=Ok captured=true button=Left`；引擎日志 `stock gesture cancelled for managed capture`；之后捕获态 move/up `consumed=true captured=true`（原版不再接收）；短按（5000ms 阈值或普通点击）保持 Pressing→Idle、不捕获、不提交。
+  - 覆盖层真实拖框预览 `200,180,28,16 → 200,180,40,25`（`instances` 11→16、释放后 11；PPM 帧已采集 `capture/` 但本轮未做独立逐像素断言）；释放产出 `commit-intent rect=200,180,40,25 frozen=358,359,364,365`。
+  - 重置后 C7 真实读取：`candidate id=359 kind=ground free=1 detail=category=Vehicle naval=false capacity=1 count=0`；Planner `mode=BalancedRoundRobin frozen=4 carriers=1 assignments=1 unassigned=358,359,365`；C8 `submit actor=364 carrier=359 accepted=true sequence=1 status=Ok`；下一帧 `outcome sequence=1 kindValue=Executed action=1 executed=true commandFrame=47`，引擎日志 `[PLAYER-CMD] executed frame=47`。
+- **未闭合/重要边界**：
+  1. **Executed ≠ 已登车**：`enter-readback` 在 `Executed` 后连续轮询到 `start+120` 仍为 `actorInside=false insideTransportId=null cargoCount=0 capacity=1 roster=0`，随后 `enter-readback-timeout`。即只证明“读取容量—规划—提交权威玩家命令并获得执行回执”，**没有证明单位最终进入货舱**；需排查测试单位位置/可移动性/路径/股票 Enter 任务时序或条件，再改验收口径，不得写成“批量上车完成”。
+  2. **范围筛选简化**：公开 SDK 的 World/Techno/House 全表面读取面没有客户端相机 origin、世界→屏幕投影或屏幕矩形查询；当前把释放时本地选中快照当作候选，而非按矩形几何扫描真实货舱并过滤。`OwnCarriersOnly` 未强制使用（候选来自本地选中）——属于通用 SDK 能力缺口（相机/投影/屏幕范围只读查询）。
+  3. **触发语义简化**：无“对进入载具意图长按”的公开输入信号；当前是选中己方对象后任意左键长按拖框，非仅悬停/点击载具；达阈值即捕获会取消原版进行中的拖动/点击（frame35-36），这与“短按保持原版”一致，但原版在按住未达阈值前的拖动仍同时可见（观察模式），需评审接受度或增加更早意图门控。
+  4. **规划真实性**：`CanEnterTransport` 回调已接 Planner，但本轮 `carriers=1` 只有一个候选，未观测到真实 `CanEnter=false` 被跳过、真实多载具容量分配、加载 `FillFirst`/`BalancedRoundRobin` 在真实客户端的差异、真实拒绝回执/上限/去重/联机双端/replay/save；`OwnCarriersOnly`、建筑载具、盟友/空军/海军分支未真实验证。
+  5. **输入/预览范围**：本轮合成指针仅为 `-SPAWN` 测试驱动；真实 OS 鼠标/可见窗口未验；`PreviewFillColor` RGBA 用 `mars_white.png` 染色，覆盖层实例数证明存在像素但未做独立 PPM 差值统计；右击取消/外部失焦未在真实探针注入。
+- **仍待评审**：公开的相机/投影或屏幕范围只读 API（供按矩形筛候选）；是否把当前“选中快照”临时方案保留为显式降级模式；股票 Enter 任务为何未在 120 帧内实际登车；是否需要“进入载具意图”信号；是否在到达前允许普通点击/取消；UI 反馈（进度/成功/失败）是否需 INI 配置与说明书扩展。
 
 ## 8. 前置能力（见 `docs/sdk-capabilities.md`）
 

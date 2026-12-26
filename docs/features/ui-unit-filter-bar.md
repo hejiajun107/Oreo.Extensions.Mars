@@ -5,8 +5,8 @@
 | 功能 ID | `mars.ui.unit_filter_bar` |
 | 归属模块 | `UI`（`Oreo.Extensions.Mars.UI`） |
 | 来源 | 行为复刻：`F:/work/DP-Extension/DPExtension-Dionysus/Projects/Extension.UI/` 的 `UnitFilterPanel.cs`、`UnitFilterButton.cs`、`UnitGroup.cs` 及 `UIRoot.cs` 的挂载/清理顺序 |
-| 当前状态 | **纯规则内核、展示状态模型、cameo 来源解析与对应 INI 加载器已实现并通过独立检查；官方功能级 INI 宿主通道/真实素材探测加载/绘制/选中/引擎未接线，游戏内不可用、未验证；manifest 未登记组件** |
-| INI 节 | `[Mars.UI.UnitFilterBar]` |
+| 当前状态 | **已接线，部分验证**：真实组件 `mars.ui.unit_filter_bar@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest；NativeAOT 真实静音客户端已验证配置/选择读取、cameo 图标 + Mars 自绘九宫格边框 + 选中黄框像素、点击格调用 C3 本地 Remove；多分组点击/真实鼠标点击/CoreCLR 完整交互未验证，详见 §6 |
+| INI 节 | 物理 `[Oreo.Extensions.Mars.UI.UnitFilterBar]`（逻辑 `Mars.UI.UnitFilterBar`） |
 
 > 本文只记录目标行为、INI 契约与验收条件，不表示 Oreo 已具备实现所需渲染/选择能力。前置能力见第 7 节。
 
@@ -104,11 +104,12 @@
 
 ## 6. 当前实现状态
 
-**引擎功能未实现、未接线；纯规则内核与对应 INI 加载器已落地。** `UI/Core/UnitFilterBarCore.cs` 已实现配置范围校验、网格/面板布局公式、己方分组与隐藏规则、点击后应调用本地 `Deselect` 的己方句柄集合；`UI/Config/UiSettingsLoader.LoadUnitFilterBar` 已能把 `IMarsIniSource` 中本节全部键严格加载为已验证设置（模板默认、全键覆盖、非法值定位均通过检查）；`tests/UI.CoreChecks` 的布局/分组/过滤检查已通过。加载器尚不接官方宿主配置源，内核不读 INI、不绘制 cameo、不修改选中，也未注册组件。manifest `components` 为空；尚未宣称任何真实客户端像素/点击证据。
+**已接线，部分验证（NativeAOT 真实静音客户端有像素证据）。** 真实组件 `UI/Features/UnitFilterBarComponent.cs` 通过 `MarsFeatureIniSource`/`MarsFeatureConfigCache<UnitFilterBarSettings>` 读取物理节 `[Oreo.Extensions.Mars.UI.UnitFilterBar]`；在 `HookFrameEnd` 读 `ExtensionLocalSelection.TryGetSnapshot` 的选中单位，经 `Techno.TryReadTypeText` 取 `Id`/`Image`/`CameoPCX`/`Cameo`/`GroupAs`，用 `ObjectType.Insignificant/DontScore` 与 `UnitFilterBarCore`/`UnitFilterBarPresenter` 分组；用 `UiImage`（`mcvicon.shp` 等 cameo）、Mars 自有 `mars_white.png`（可染色纯底）+ `uiext.pcx`（`UI/Core/NineSliceGeometry.cs` 自绘九宫格）+ 1px 高亮边框绘制到扩展覆盖层；点击有效格调用 `ExtensionLocalSelection.Remove(己方非同行句柄)`。
 
-**展示层纯状态模型已落地。** `UI/Core/UnitFilterBarPresenter.cs` 复刻参考 `RebuildButtons` 的“是否需要重建”语义：`Refresh(selected)` 扫描新分组后仅比较**排序后的分组键集合**；集合相同返回 `false`、保留上次展示的按钮顺序与每格首见类型代表（即使新扫描的首次出现顺序或代表类型已不同）；集合增加/删除/替换返回 `true` 并以新扫描的显示顺序/代表整体替换；容量按 `Columns*Rows` 截断；`Reset()` 清空展示与上次键集合，场景清理后下一次刷新重新重建。构造时校验设置。`tests/UI.CoreChecks` 已覆盖首建/同集合保留/增删换键/Reset/容量截断/禁用。它不保存资源、不绘制、不做命中测试或选中过滤，空位补黑仍由适配层按 `ShowEmptySlots` 与布局决定。
-
-**Cameo 来源决策已落地（尚未探测/加载真实素材）。** `UI/Core/UnitCameoResolver.cs` 实现第 2.3 节的纯优先级：`ResolveArtSection` 按类型 ID 取最终 rules `Image=`，缺省/空白回退 ID，类型 ID 缺失则跳过 art 来源；`NormalizeShpName` 对无 `.shp` 后缀（ASCII 不区分大小写）追加 `.shp`。`Resolve(metadata, MissingCameoAsset, canLoad)` 按 [CameoPCX PCX → art Cameo SHP → 引擎 CameoFile SHP → Mars MissingCameoAsset PCX → 引擎默认 missing SHP → 黑底] 逐级调用 `canLoad(来源,资源名)`，只有探测成功才采用；`MissingCameoAsset` 为空跳过 Mars 占位；引擎默认/黑底无资源名。解析器不访问文件/引擎资源、不加载绘制、不缓存；真实适配层需提供最终 rules/ART/类型字段、素材存在性与加载缓存（失败也缓存可回退），之后才可按结果绘制。`tests/UI.CoreChecks` 的 7 组 cameo 检查已验证全部优先级与回退顺序、Image/ID 回退、后缀归一、空串占位、空 TypeId 跳过 art。当前没有真实 PCX/SHP 像素证据。
+- **已验证（NativeAOT 真实静音 debug 客户端，`artifacts/probes/unitbar-frame-20261226-200317`）**：组件注册/配置读取；选中 `0x167` 后 `groups=1 keys=AMCV`、`images=AMCV=mcvicon.shp`；宿主日志 `Art=uiext.pcx: local asset drawn at 24x24`（先请求后解析）与 `Art=mcvicon.shp: local asset drawn at 60x48`；PPM 选中前后左下角区域 **2,737 个像素变化**（含 cameo 图标 + 选中黄框 + 自绘九宫格面板），取消选择后该区域与选中前逐字节一致；覆盖层 `runs/instances` 随选中/取消变化（2→4 runs、11→25→19 instances）。
+- **已实现但本轮未以真实客户端输入/像素验证**：多分组（2+ 类型或同 `GroupAs` 多对象）的 cameo 分格与隐藏标记过滤；真实鼠标点击某格后的 C3 Remove 回执与后续选中集（`OnSlotClick` 已实现并调用公开 C3 API，但探针只通过 driver 驱动选中变化）；`FrameAsset` 缺失/占位回退；CoreCLR 的选中变化/像素（CoreCLR 已真实加载三项组件并读配置/active，未驱动选中）；`ApplyToBuilding...` 无关。
+- **当前素材**：默认 `FrameAsset=uiext.pcx`、`MissingCameoAsset=uinocameo.pcx` 由 Mars 自有 `tools/generate_ui_assets.py` 生成到 `assets/ui/`（自绘 GPL 兼容素材，未使用参考仓库二进制）；`mars_white.png` 是 8×8 可染色实底。配置可直接替换为其他真实素材名（宿主只解析本地资源名，不探路径）。
+- **纯规则证据仍是底座**：`tests/UI.CoreChecks` 现为 73 项全过，覆盖分组/隐藏/点击目标/presenter/cameo 优先级/九宫格几何/严格 INI。
 
 ## 7. 前置能力（见 `docs/sdk-capabilities.md`）
 
