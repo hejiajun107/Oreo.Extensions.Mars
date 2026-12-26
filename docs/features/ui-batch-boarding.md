@@ -4,22 +4,22 @@
 |---|---|
 | 功能 ID | `mars.ui.batch_boarding` |
 | 归属模块 | `UI`（`Oreo.Extensions.Mars.UI`） |
-| 来源 | **新功能（非移植）**；长按/拖框/自动分配均为 Mars 新设计 |
-| 当前状态 | **已接线，部分验证（NativeAOT 真实静音客户端；实际登车已观测）**：真实组件 `mars.ui.batch_boarding@1.0.0#1` 已登记 manifest；真实手势观察→长按捕获→拖框共享预览→C7 容量查询→Planner→C8 `EnterTarget` 提交→`Executed`→**单位实际进入货舱（`actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`，frame 123）**已证（单机单人 E1→FV，合法 Size-diamond 坐标的测试夹具）。**仍有限制：屏幕范围取原版选中快照而非几何交集；非仅“进入载具意图”触发；多车/多类型/联机/回放未验证；先前 `Enter→Guard` 失败是探针坐标越界所致，已修正**；详见 §7、§7.2 |
+| 来源 | **新功能（非移植）**；长按/拖圆/自动分配均为 Mars 新设计 |
+| 当前状态 | **已接线，部分验证（NativeAOT 真实静音客户端；实际登车已观测）**：真实组件 `mars.ui.batch_boarding@1.0.0#1` 已登记 manifest；真实手势观察→长按捕获→拖圆共享预览→C7 容量查询→Planner→C8 `EnterTarget` 提交→`Executed`→**单位实际进入货舱（`actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`，frame 123）**已证（单机单人 E1→FV，合法 Size-diamond 坐标的测试夹具）。**仍有限制：屏幕圆形几何已实现并显示圆盘/圆环预览，但载具候选仍取原版选中快照（SDK 无相机/屏幕投影几何查询）；非仅“进入载具意图”触发；多车/多类型/联机/回放未验证；先前 `Enter→Guard` 失败是探针坐标越界所致，已修正**；详见 §7、§7.2 |
 | INI 节 | 物理 `[Oreo.Extensions.Mars.UI.BatchBoarding]`（逻辑 `Mars.UI.BatchBoarding`） |
 
 > 这是新玩法：首批真实链路已接入并取得静音客户端证据，但存在重要简化边界（见 §7）；下文未实现部分仍是设计/评审项，不是已验收行为。
 
 ## 1. 目标体验
 
-玩家先用原版框选选中己方一队单位（通常为可上车的步兵）；随后对“进入载具”发起一次长按并拖动，拉出一个屏幕范围矩形。松开时，Mars 把选中的单位自动分配给该矩形范围内可装载乘客且仍有空位的载具，均衡利用各车载客容量，而不是只上最近的一辆或第一辆。短按/普通点击完全保持原版行为。
+玩家先用原版框选选中己方一队单位（通常为可上车的步兵）；随后对“进入载具”发起一次长按并拖动，以长按落点为圆心、指针到圆心距离为半径拉出一个屏幕圆形范围。松开时，Mars 把选中的单位自动分配给该圆形范围内可装载乘客且仍有空位的载具，均衡利用各车载客容量，而不是只上最近的一辆或第一辆。短按/普通点击完全保持原版行为。
 
 ## 2. 拟议交互流程
 
 1. **前置条件**：`Enabled=true`，本地玩家已有选中单位，且引擎确认指针正对可进入载具的目标/进入载具意图。如何从 Oreo 输入/光标识别这一意图是待评审接口（需求 C6）。
 2. **短按路径**：在 `LongPressMilliseconds` 之前释放且未进入批量模式：Mars 不消费、不延迟、不改变原版“进入这辆车”的点击语义。
 3. **长按进入**：按住达到阈值后进入批量模式；此时冻结一份选中单位快照（只含己方、存活、在图上、可移动且未在 Limbo 的单位），冻结拖拽原点。快照与冻结避免拖拽中选中变化导致同一次手势结果不确定。
-4. **拖动范围**：指针移动超过 `DragDeadzonePixels` 后形成从拖拽原点到指针当前位置的屏幕矩形；`ShowRangePreview=true` 时仅用本地覆盖层绘制预览框（`PreviewBorderColor` 边框 + 可选半透明 `PreviewFillColor` 填充），不写模拟状态。
+4. **拖动范围**：指针移动超过 `DragDeadzonePixels` 后形成以拖拽原点（长按落点）为圆心、指针到原点欧氏距离为半径的**屏幕圆形范围**（半径 `floor(sqrt(dx²+dy²))` 像素，与死区判定 `dx²+dy² > deadzone²` 等价）；`ShowRangePreview=true` 时仅用本地覆盖层绘制圆形预览——半透明 `PreviewFillColor` 圆盘 + `PreviewBorderColor` 圆环，圆心为按下点，半径随指针增大/缩小（拖回死区内则回到 Ready、隐藏预览），不写模拟状态。
 5. **释放提交**：超过长按阈值且位移超过死区的释放才提交一次批量分配。
 6. **取消**：未达到长按阈值（原版短按，不产生批量命令）；达到长按但位移未超死区的释放不提交任何上车命令；`CancelOnRightClick=true` 时右键按下中止并清除预览，不提交命令；指针离开可用战场/菜单/暂停等失去活跃界面时中止。取消/无效输入零命令。
 7. **反馈**：当前草案只要求清除预览并提交/忽略；是否显示成功/失败计数提示不在最小验收范围，若加入需另行 INI 配置和说明书更新。
@@ -28,9 +28,10 @@
 
 ## 3. 范围与候选载具（拟议规则）
 
-- 范围是**屏幕空间**矩形；候选载具必须满足：己方（`OwnCarriersOnly=true`；否则由引擎按允许的上车关系判定）、存活/在图上/不在 Limbo、属于允许的类别开关、被引擎判定为可装载乘客（需求 C7）、当前乘客数 < 最大乘客容量（只考虑剩余空位）。
+- 范围是**屏幕空间圆形**（圆心=长按落点，半径=指针到圆心距离）；候选载具必须满足：己方（`OwnCarriersOnly=true`；否则由引擎按允许的上车关系判定）、存活/在图上/不在 Limbo、属于允许的类别开关、被引擎判定为可装载乘客（需求 C7）、当前乘客数 < 最大乘客容量（只考虑剩余空位）。
+- **圆形成员判定**已实现为纯几何 `UiPixelCircle.Contains(x, y)`：`(x-cx)² + (y-cy)² <= r²`（边界包含）；提交意图 `BoardingCommitIntent.ScreenCircle` 携带该圆。**但当前候选载具集合的适配层仍读取释放时原版本地选中快照**（`resolve ... rangeIds=<选中的稳定ID>`），尚未用圆几何去扫描场景中的载具：公开 SDK 没有客户端相机 origin / 世界→屏幕投影 / 屏幕矩形或圆范围的只读查询；需要引擎/SDK 补正面投影/范围查询后，才能把“以圆为准找出载具”闭环。当前行为是：**圆的形状/半径/预览/意图都是真实的；圆内哪些载具被选中仍需先用原版框选把那些载具选进本地方选中快照**。
 - 类别映射（草案）：`IncludeGroundCarriers` 对应地面载具、`IncludeAirCarriers` 对应空中载具、`IncludeNavalCarriers` 对应水面/两栖载具、`IncludeBuildingCarriers=false` 默认排除建筑类载具。Oreo 类型分类与布尔开关的最终映射必须在实现时按引擎分类枚举写清并更新本文，不得凭显示名称猜测。
-- 屏幕命中（待评审）：建议以载具在屏幕上的代表点（位置投影点/屏幕包围盒中心）落在矩形内为“范围里”；最终命中规则需与战术选中判定一致并经评审，不在本文假称已实现。
+- 屏幕命中（待评审）：建议以载具在屏幕上的代表点（位置投影点/屏幕包围盒中心）落在圆内为“范围里”；最终命中规则需与战术选中判定一致并经评审。当前实现只在纯几何层实现圆包含判定，几何查询候选尚未接线，不在本文假称已完成。
 - 分配前必须尊重当前已上车乘客/已占用槽，只使用实际剩余容量；不得把正有乘客的载具当空车。
 
 ## 4. 自动分配算法（拟议，确定性）
@@ -76,19 +77,20 @@
 
 > **历史快照说明（2026-12-27 00:03 更新）**：本节及 §7.1 中“Executed 后未登车 / `Enter→Guard`”的旧结论来自坐标越界的探针夹具（(21..26,20) 不在该地图 Size-diamond 内）。**已由 §7.2 纠正**：改用合法坐标后 NativeAOT 真实静音客户端已观测到 **`actorInside=true ... cargoCount=1 rosterIds=364` 的实际登车**；根因是夹具而非引擎/Mars 缺陷。其余“范围/意图/多场景”边界仍以 §7.2 末尾清单为准。
 
-**已接线，部分验证（NativeAOT 真实静音客户端；CoreCLR 已加载注册/读配置）。** 真实组件 `UI/Features/BatchBoardingComponent.cs`：C1 读物理节 `[Oreo.Extensions.Mars.UI.BatchBoarding]`；`OnRegister` 用 `ExtensionContext.LocalGestures.Subscribe()` 观察原始指针流；左键 Down 且有本地选中时进入 `BatchBoardingSession`，到达长按阈值后冻结己方单位快照；共享覆盖层（由 UnitFilterBar 的同一 `ExtensionUi` 树承载，避免双 Pump 争用）显示拖框预览并调用 `LocalGestures.TryCapture()`；右键/外部失焦按配置取消并 `Release()`；有效释放产出 `BoardingCommitIntent`。释放后重置原选中得到范围候选（**当前简化：用原版本地选中快照作为载具候选集合，公开 SDK 无相机/屏幕投影 API 做精确几何筛选**），用 `Techno.PassengerCargoCapacity/Count`、`ObjectType.CategoryValue/Naval/...` 等 C7 只读数据构造 `BoardingCarrierSlot`，由 `BatchBoardingPlanner` 产出分配，并以 `ExtensionPlayerCommands.SubmitEnterTarget(unit, carrier)` 提交通用玩家命令；轮询 `TryPoll` 终态并回读乘客/载具货舱。所有写操作只走 C3/C8 公开 API，不读私有内存、不直接改模拟。
+**已接线，部分验证（NativeAOT 真实静音客户端；CoreCLR 已加载注册/读配置）。** 真实组件 `UI/Features/BatchBoardingComponent.cs`：C1 读物理节 `[Oreo.Extensions.Mars.UI.BatchBoarding]`；`OnRegister` 用 `ExtensionContext.LocalGestures.Subscribe()` 观察原始指针流；左键 Down 且有本地选中时进入 `BatchBoardingSession`，到达长按阈值后冻结己方单位快照；共享覆盖层（由 UnitFilterBar 的同一 `ExtensionUi` 树承载，避免双 Pump 争用）显示圆形范围预览（两个 Mars 自有 256×256 直通 RGBA 纹理：半透明圆盘 `mars_circle_fill.png` + 圆环 `mars_circle_ring.png`，由 `tools/generate_ui_assets.py` 生成，按圆的外接正方形 1:1 铺放并用 Tint 着色）并调用 `LocalGestures.TryCapture()`；右键/外部失焦按配置取消并 `Release()`；有效释放产出 `BoardingCommitIntent`（含圆形范围 `ScreenCircle`：圆心、半径）。释放后重置原选中得到范围候选（**当前简化：用原版本地选中快照作为载具候选集合，公开 SDK 无相机/屏幕投影 API 做精确几何筛选**），用 `Techno.PassengerCargoCapacity/Count`、`ObjectType.CategoryValue/Naval/...` 等 C7 只读数据构造 `BoardingCarrierSlot`，由 `BatchBoardingPlanner` 产出分配，并以 `ExtensionPlayerCommands.SubmitEnterTarget(unit, carrier)` 提交通用玩家命令；轮询 `TryPoll` 终态并回读乘客/载具货舱。所有写操作只走 C3/C8 公开 API，不读私有内存、不直接改模拟。
 
 - **已证（NativeAOT 静音 debug 客户端 pack `f7c3c8f9…`/`14089196…` 等，`artifacts/probes/board-readback2-20261226-201831`）**：
   - 手势观察收到真实 Move/Down/Move/Up；长按阈值 50ms 时进入 Dragging，`TryCapture` 返回 `status=Ok captured=true button=Left`；引擎日志 `stock gesture cancelled for managed capture`；之后捕获态 move/up `consumed=true captured=true`（原版不再接收）；短按（5000ms 阈值或普通点击）保持 Pressing→Idle、不捕获、不提交。
-  - 覆盖层真实拖框预览 `200,180,28,16 → 200,180,40,25`（`instances` 11→16、释放后 11；PPM 帧已采集 `capture/` 但本轮未做独立逐像素断言）；释放产出 `commit-intent rect=200,180,40,25 frozen=358,359,364,365`。
+  - 覆盖层真实拖框预览 `200,180,28,16 → 200,180,40,25`（旧矩形阶段；`instances` 11→16、释放后 11）；释放产出 `commit-intent rect=200,180,40,25 frozen=358,359,364,365`。
+   - **2026-12-27 圆形更新**：`BoardingGestureResult.PreviewCircle` / `DragCircle`、`BoardingSessionUpdate.PreviewCircle`、`BoardingCommitIntent.ScreenCircle`（`UiPixelCircle(CenterX,CenterY,Radius)`）；`circle=200,180,47`（起点 200,180，指针 240,205，floor(sqrt(40²+25²))=47）。日志前缀 `kind=preview circle=cx,cy,r` / `kind=commit-intent circle=cx,cy,r`。
   - 重置后 C7 真实读取：`candidate id=359 kind=ground free=1 detail=category=Vehicle naval=false capacity=1 count=0`；Planner `mode=BalancedRoundRobin frozen=4 carriers=1 assignments=1 unassigned=358,359,365`；C8 `submit actor=364 carrier=359 accepted=true sequence=1 status=Ok`；下一帧 `outcome sequence=1 kindValue=Executed action=1 executed=true commandFrame=47`，引擎日志 `[PLAYER-CMD] executed frame=47`。
 - **未闭合/重要边界**：
   1. **Executed ≠ 已登车**：`enter-readback` 在 `Executed` 后连续轮询到 `start+120` 仍为 `actorInside=false insideTransportId=null cargoCount=0 capacity=1 roster=0`，随后 `enter-readback-timeout`。即只证明“读取容量—规划—提交权威玩家命令并获得执行回执”，**没有证明单位最终进入货舱**；需排查测试单位位置/可移动性/路径/股票 Enter 任务时序或条件，再改验收口径，不得写成“批量上车完成”。
-  2. **范围筛选简化**：公开 SDK 的 World/Techno/House 全表面读取面没有客户端相机 origin、世界→屏幕投影或屏幕矩形查询；当前把释放时本地选中快照当作候选，而非按矩形几何扫描真实货舱并过滤。`OwnCarriersOnly` 未强制使用（候选来自本地选中）——属于通用 SDK 能力缺口（相机/投影/屏幕范围只读查询）。
-  3. **触发语义简化**：无“对进入载具意图长按”的公开输入信号；当前是选中己方对象后任意左键长按拖框，非仅悬停/点击载具；达阈值即捕获会取消原版进行中的拖动/点击（frame35-36），这与“短按保持原版”一致，但原版在按住未达阈值前的拖动仍同时可见（观察模式），需评审接受度或增加更早意图门控。
+  2. **范围筛选简化**：圆形几何、预览、提交意图已改为圆形；但公开 SDK 的 World/Techno/House 全表面读取面没有客户端相机 origin、世界→屏幕投影或屏幕范围查询；当前仍把释放时本地选中快照当作候选，而非按圆几何扫描真实货舱并过滤。`OwnCarriersOnly` 未强制使用（候选来自本地选中）——属于通用 SDK 能力缺口（相机/投影/屏幕范围只读查询）。**真实可见窗口实测**：用户只选中步兵 E1 时长按拖圆，日志 `frozen=364,365`、`commit-intent ... frozen=364,365`、`resolve rangeIds=365,364`、`plan carriers=0 assignments=0`，没有提交任何命令——这是候选来自选中集合的直接后果，不是拖圆手势失效。
+  3. **触发语义简化**：无“对进入载具意图长按”的公开输入信号；当前是选中己方对象后任意左键长按拖圆，非仅悬停/点击载具；达阈值即捕获会取消原版进行中的拖动/点击（frame35-36），这与“短按保持原版”一致，但原版在按住未达阈值前的拖动仍同时可见（观察模式），需评审接受度或增加更早意图门控。
   4. **规划真实性**：`CanEnterTransport` 回调已接 Planner，但本轮 `carriers=1` 只有一个候选，未观测到真实 `CanEnter=false` 被跳过、真实多载具容量分配、加载 `FillFirst`/`BalancedRoundRobin` 在真实客户端的差异、真实拒绝回执/上限/去重/联机双端/replay/save；`OwnCarriersOnly`、建筑载具、盟友/空军/海军分支未真实验证。
   5. **输入/预览范围**：本轮合成指针仅为 `-SPAWN` 测试驱动；真实 OS 鼠标/可见窗口未验；`PreviewFillColor` RGBA 用 `mars_white.png` 染色，覆盖层实例数证明存在像素但未做独立 PPM 差值统计；右击取消/外部失焦未在真实探针注入。
-- **仍待评审**：公开的相机/投影或屏幕范围只读 API（供按矩形筛候选）；是否把当前“选中快照”临时方案保留为显式降级模式；~~股票 Enter 任务为何未在 120 帧内实际登车~~（已查明为夹具坐标越界，见 §7.2；合法坐标下 frame 123 已实际登车）；是否需要“进入载具意图”信号；是否在到达前允许普通点击/取消；UI 反馈（进度/成功/失败）是否需 INI 配置与说明书扩展。
+- **仍待评审**：公开的相机/投影或屏幕范围只读 API（供按圆形筛候选）；是否把当前“选中快照”临时方案保留为显式降级模式；~~股票 Enter 任务为何未在 120 帧内实际登车~~（已查明为夹具坐标越界，见 §7.2；合法坐标下 frame 123 已实际登车）；是否需要“进入载具意图”信号；是否在到达前允许普通点击/取消；UI 反馈（进度/成功/失败）是否需 INI 配置与说明书扩展。
 
 ## 8. 前置能力（见 `docs/sdk-capabilities.md`）
 
@@ -96,10 +98,10 @@
 |---|---|
 | C1 全局功能 INI | `[Mars.UI.BatchBoarding]` 读取、校验与场景重载 |
 | C2 本地选中查询 | 手势开始时冻结己方选中单位快照及稳定顺序 |
-| C6 通用指针手势输入路由 | 引擎向扩展提供按下/按住计时/移动/释放/取消及坐标；阈值/死区/拖框/原版短按让位由 Mars 实现 |
+| C6 通用指针手势输入路由 | 引擎向扩展提供按下/按住计时/移动/释放/取消及坐标；阈值/死区/拖圆/原版短按让位由 Mars 实现 |
 | C7 通用对象/类型只读属性与关系 | 读取对象货舱乘客稳定列表、已载/剩余容量、类型类别/`Passengers`/`SizeLimit` 与通用可接纳谓词；不是批量上车专用查询 API |
 | C8 通用玩家命令通道（UI 可发起且权威复制） | 复用既有玩家进车/对象任务命令的有界、有序、去重、回执与双端复制；Mars 只产出分配建议并提交通用命令，不造专用协议，不直接用未复制的模块内部 `AddPassenger` 冒充 |
-| C4 基础覆盖层绘制（已部分具备） | 范围预览的矩形边框/半透明填充；可复用现有 UiSubmit，但事件输入不足见 C6 |
+| C4 基础覆盖层绘制（已部分具备） | 范围预览的圆形填充/圆环；可复用现有 UiSubmit，但事件输入不足见 C6 |
 
 ## 9. 验收清单（待实现后执行）
 
@@ -155,3 +157,19 @@
 4. 证据使用 `-SPAWN` 隐藏窗口 + 测试专用合成指针开关（长按路径）；真实 OS 鼠标/可见窗口仍需人工体验验收。`-GestureLongOnly` 仅用于本探针，默认原版短按让位行为仍由前序 C6/短按测试覆盖。
 
 **一句话**：真实客户端已证明“长按拖框→捕获→预览→C7 容量→Planner→C8 EnterTarget→Executed→单位实际登车（FV cargo 1/1，roster 364）”；根因误判已澄清（旧夹具坐标在 Size-diamond 外）；剩余限制仍是范围/意图/多场景联机未验。
+
+### 7.3 2026-12-27 圆形范围预览更新与证据
+
+- **改动（Mars 工作树）**：
+  - `UI/Core/UiPixelCircle.cs` 新增纯几何 `UiPixelCircle(CenterX, CenterY, Radius)`：`Bounds` 为圆的外接正方 `(cx-r, cy-r, 2r+1, 2r+1)`，`Contains(x,y)` 判 `(x-cx)²+(y-cy)² <= r²`（边界包含），`FromDrag(originX,originY,currentX,currentY)` 半径=`floor(sqrt(dx²+dy²))`（与 `ExceedsDeadzone` 完全等价）。
+  - `UI/Core/BatchBoardingGesture.cs`：`PreviewRect` → `PreviewCircle`，`DragRect` → `DragCircle`；状态机计时/相位/提交判定不变，输出为圆心=长按落点、半径=指针距离。`UI/Core/BatchBoardingSession.cs`：`BoardingCommitIntent.ScreenRect` → `ScreenCircle`，`BoardingSessionUpdate.PreviewRect` → `PreviewCircle`，释放提交时记录最终圆。
+  - `UI/Features/BatchBoardingComponent.cs`：日志与共享预览改用圆；`kind=preview circle=cx,cy,r`、`kind=commit-intent circle=cx,cy,r`、`kind=resolve ... circle=cx,cy,r`。
+  - `UI/Features/UnitFilterBarComponent.cs` 的预览层：原来的 1 个实底矩形填充 + 4 条矩形边节点（共 5 个）改为 **2 个 Image 节点**——`mars.overlay.preview.fill`（圆盘 `mars_circle_fill.png`）与 `mars.overlay.preview.ring`（圆环 `mars_circle_ring.png`），`Rect` 为圆的外接正方，`Tint` 取 `PreviewFillColor` / `PreviewBorderColor`。两个纹理是 Mars 自有 GPL 素材（`tools/generate_ui_assets.py` 生成，256×256 白底直通 RGBA alpha mask，边缘抗锯齿），不是零售素材。日志 `nodes=199` 是实际创建的 Image 节点总数（原 202 少 3 个边/填充节点；非预览态仍是这个树），UnitFilterBar 面板与九宫格帧池未变。
+  - 单位选择栏 `UnitFilterBarCore.BottomMargin` 默认 0→**56**（Oreo C4 `UiScreenInfo` 给整窗 1920×1080 未扣底栏；默认 UI 缩放 InGameUiScale 167% 时命令栏条带约 53px），详见 `ui-unit-filter-bar.md` §2.1/§3。`docs/ini/mars.example.ini` 同步 `BottomMargin=56`。测试 74→**75 passed**（新增 `UiPixelCircle` floor sqrt / 边界包含 / 外接正方 / 反向拖动检查，更新手势/会话/INI 驱动既有断言为圆）。
+- **真实客户端静音探针（NativeAOT，pack `086ad994e301ed68f01ca84c41251f06be0235db571e23e5a0b01f68a7d204bb`，2,082,304 B；debug exe `e8987068…`；2560×1440 隐藏窗口；`run-circle-probe-20261227-024139`，exit 0 / clean / unloaded / 0 panic / 3 PPM）**：
+  - 日志：`phase frame=35 advance phase=Dragging preview=200,180,13` → `capture status=Ok captured=true` → `preview frame=36 circle=200,180,32` → `frame=43 circle=200,180,47` → `commit-intent frame=45 circle=200,180,47 frozen=358,359,364,365` → `resolve frame=47 rangeIds=359,365,364,358 circle=200,180,47` → `plan carriers=1 assignments=1`；`ui overlay applied ... nodes=199 runs=8 instances=39`（预览中，两圆节点）/ `instances=37`（释放后隐藏圆节点）。
+  - **逐像素验证（`capture/ui_capture_t36_f36.ppm` 圆 r=32；`t44` 圆 r=47；`t46` 为预览消失后的对照）**：两帧预览区域相对 t46 的变化 masked 全部落在对应 `dx²+dy²<=r²` 内——r=32 时圆内 3,209 像素全变、`>r+1` 外 820 像素 0 变；r=47 时圆内 6,921 全变、`>r+1` 外 1,816 像素 0 变。水平行穿过圆心：r=32 时 dy=0 恰 65 像素（-32..+32），dy=16 时 57 像素（±28，理论弦半 27.7）；r=47 时 dy=0 恰 95 像素（-47..+47），dy=23 时 83 像素（±41，理论弦半 41.0）——**圆形一致**。r=47 行剖面中心像素 `(30,84,137)`（半透明填充叠底），dx=45,46 处 `(225,228,233)`（圆环白边 tint 192 alpha），dx=47 回到填充、dx=48 起底图——**填充盘 + 圆环边框均在，外接正方内的四角不绘制**（正方形会有的角上没有变化）。
+- **真实可见窗口 1920×1080（非静音，用户手动）日志观察**：
+  - `run-visible-acceptance-20261227-014222` 用户实测：Frame 523 `phase=Dragging preview=975,242,8,14 frozen=364,365`（E1 两名）→ `commit-intent rect ... frozen=364,365` → `resolve rangeIds=365,364` → `plan carriers=0 assignments=0 unassigned=364,365`（因为当时 FV 没有在选中里）；另有 `ui click slot=2 group=MTNK handles=5 status=Accepted`（C3 成功仅保留 MTNK 组）。同一窗口 `run-visible-acceptance-20261227-013804` 有两次 `kind=click slot=1 group=BFRT ... Accepted` / `slot=2 group=HTK ... Accepted` 和 SelectionHighlight `apply` 556 次。**说明矩形/圆形手势、选中筛选、面板点击在真实 OS 鼠标下都已被触发**。
+  - 圆形预览 + BottomMargin 的可见窗口 `run-visible-circle-20261227-024249`（1920×1080，PID 65192，pack `086ad994…`）运行中；等待用户实际手指复验。静音的逐像素圆证明见上。
+- **CoreCLR 口径（按用户 2026-12-27 指示）**：以 NativeAOT 为主；CoreCLR 与 NativeAOT 共享同一份 C# 组件代码，不改逻辑。此前“CoreCLR 仅加载/读配置”只是**没单独再测**，不是功能需分别实现；CoreCLR pack 已随本次重新构建。**不再独立驱动 CoreCLR 交互**。

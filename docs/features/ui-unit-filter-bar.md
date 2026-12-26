@@ -25,7 +25,7 @@
   - `GridHeight = Rows*CellHeight + (Rows-1)*CellGap`，参考值 `3*48 + 2*2 = 148`
   - `TotalWidth = GridWidth + 2*BorderWidth`，默认 `200`
   - `TotalHeight = GridHeight + 2*BorderWidth`，默认 `164`
-  - `X = view.X + LeftOffset`，`Y = view.Y + view.Height - TotalHeight - BottomMargin`，默认贴视口左下。
+  - `X = view.X + LeftOffset`，`Y = view.Y + view.Height - TotalHeight - BottomMargin`。Oreo 的 C4 `UiScreenInfo` 给出整窗尺寸，未扣除底部命令栏条带（默认 UI 缩放 167% 时约 53px），故默认 `BottomMargin=56` 以留出底栏，不再压住命令栏。
 - 单元按行优先排列，从边框内沿 `(X+BorderWidth, Y+BorderWidth)` 开始，每格尺寸 `CellWidth×CellHeight`，间距 `CellGap`。
 - 面板先铺 `BackgroundColor` 实心底，再画九宫格边框素材 `FrameAsset`，最后画各格子 cameo；容量不足且 `ShowEmptySlots=true` 时，空格画纯黑底。
 - 边框是参考实现的 `uiext.pcx` 九宫格切片：四角原尺寸；**边条 1:1 采样、不拉伸**——源边条不短于目标跨度时取中点裁剪（`offset = (源跨度 - 目标跨度) / 2`，整数向下取整；真实素材 472×448、边宽 8、目标 200×164 时上/下边取源 x=144..327，左/右边取源 y=150..297），短于目标时从源边条起点平铺、最后一块按目标剩余长度裁剪；中心不画。Oreo 适配层必须遵守对应素材的透明色/切片规则，不能假定通用 UI 框架自带该素材。实现在 Mars 的 `NineSliceGeometry`（不是引擎功能）：`BorderWidth` 配置 0..64 默认为 8，同时被源素材半边与目标半边夹紧；平铺块数超过内部上限 `MaxTilesPerEdge=32` 时该边退回整条源边条拉伸（仅极端病态小图触发）。组件在预览层之前预分配 `4 + 4*32 = 132` 个不可交互 Image 节点作为节点池（总节点 202 个），按 `NineSliceGeometry` 输出顺序绑定 `Image/SourceRect/Rect/Visible`。
@@ -78,7 +78,7 @@
 | `FrameAsset` | string | `uiext.pcx` | 非空资源名；空串=禁用边框 | 首选边框素材（默认指向用户本地提供的真实零售 `uiext.pcx`；不随仓库分发） |
 | `FallbackFrameAsset` | string | `mars_frame.pcx` | 空串或资源名 | `FrameAsset` 未就绪（缺失/解码失败/不受支持）时的 Mars 自有 GPL 回退边框；空串=无回退；回退也未就绪时降级为无边框，不崩 |
 | `LeftOffset` | int | `0` | -4096..4096 | 相对视口左缘水平偏移（右为正） |
-| `BottomMargin` | int | `0` | 0..4096 | 距视口底的额外上移量（像素） |
+| `BottomMargin` | int | `56` | 0..4096 | 距视口底的额外上移量（像素）；默认 56 用来让出 Oreo 底部命令栏条带（默认 UI 缩放 167% 约 53px；调大 UI 缩放时可相应加大，0 会压住底栏） |
 | `ShowEmptySlots` | bool | `true` | INI 布尔 | 分组不足容量时是否以黑色空格保留布局 |
 | `HideInsignificant` | bool | `true` | INI 布尔 | 类型最终 rules `Insignificant=true` 时隐藏该分组 |
 | `HideDontScore` | bool | `true` | INI 布尔 | 类型最终 rules `DontScore=true` 时隐藏该分组 |
@@ -108,9 +108,10 @@
 **已接线，部分验证（NativeAOT 真实静音客户端有像素证据）。** 真实组件 `UI/Features/UnitFilterBarComponent.cs` 通过 `MarsFeatureIniSource`/`MarsFeatureConfigCache<UnitFilterBarSettings>` 读取物理节 `[Oreo.Extensions.Mars.UI.UnitFilterBar]`；在 `HookFrameEnd` 读 `ExtensionLocalSelection.TryGetSnapshot` 的选中单位，经 `Techno.TryReadTypeText` 取 `Id`/`Image`/`CameoPCX`/`Cameo`/`GroupAs`，用 `ObjectType.Insignificant/DontScore` 与 `UnitFilterBarCore`/`UnitFilterBarPresenter` 分组；用 `UiImage`（`mcvicon.shp` 等 cameo）、Mars 自有 `mars_white.png`（可染色纯底）+ `uiext.pcx`（`UI/Core/NineSliceGeometry.cs` 自绘九宫格）+ 1px 高亮边框绘制到扩展覆盖层；点击有效格调用 `ExtensionLocalSelection.Remove(己方非同行句柄)`。
 
 - **已验证（NativeAOT 真实静音 debug 客户端，`artifacts/probes/unitbar-frame-20261226-200317`）**：组件注册/配置读取；选中 `0x167` 后 `groups=1 keys=AMCV`、`images=AMCV=mcvicon.shp`；宿主日志 `Art=uiext.pcx: local asset drawn at 24x24`（先请求后解析）与 `Art=mcvicon.shp: local asset drawn at 60x48`；PPM 选中前后左下角区域 **2,737 个像素变化**（含 cameo 图标 + 选中黄框 + 自绘九宫格面板），取消选择后该区域与选中前逐字节一致；覆盖层 `runs/instances` 随选中/取消变化（2→4 runs、11→25→19 instances）。
-- **已实现但本轮未以真实客户端输入/像素验证**：多分组（2+ 类型或同 `GroupAs` 多对象）的 cameo 分格与隐藏标记过滤；真实鼠标点击某格后的 C3 Remove 回执与后续选中集（`OnSlotClick` 已实现并调用公开 C3 API，但探针只通过 driver 驱动选中变化）；CoreCLR 的选中变化/像素（CoreCLR 已真实加载三项组件并读配置/active，未驱动选中）；`ApplyToBuilding...` 无关。
+- **2026-12-27 可见窗口（真实 OS 鼠标、1920×1080、非静音）补充实测**：用户点左下角面板某格后日志 `kind=click slot=1 group=BFRT handles=3 status=Accepted sequence=2`，下一次选中快照变为只剩 `BFRT` 那 1 个对象（4→1）；另一 run 两次 `kind=click slot=2 group=HTK ... Accepted`（4 个混合组→仅 HTK 1 个）；`kind=click slot=2 group=MTNK handles=5 status=Accepted`。C3 Remove 的完整真实鼠标路径与后续选中集已实测。
+- **仍未验证**：隐藏标记过滤的真实客户端像素；CoreCLR 按用户 2026-12-27 指示以 NativeAOT 为主、不再单测交互；`ApplyToBuilding...` 无关。
 - **当前素材**：`FrameAsset` 默认 `uiext.pcx` 指向**用户本地提供的真实零售素材**（原件 472×448 24-bit 3-plane direct-RGB PCX，SHA-256 `4de0a93c…`；不随仓库分发，`.gitignore` 忽略 `assets/ui/uiext.pcx`）；`FallbackFrameAsset` 默认 `mars_frame.pcx` 是 Mars 自有 `tools/generate_ui_assets.py` 生成的 24×24 GPL 回退边框（边宽 8）；`MissingCameoAsset` 默认 `uinocameo.pcx` 为自有 60×48 占位；`mars_white.png` 是 8×8 可染色实底。配置可直接替换为其他真实素材名（宿主只解析本地资源名，不探路径）。真实素材的加载、切法、清理与许可边界详见 §10。
-- **纯规则证据仍是底座**：`tests/UI.CoreChecks` 现为 74 项全过（新增真实 472×448 九宫格 1:1 中点裁剪与平铺上限检查），覆盖分组/隐藏/点击目标/presenter/cameo 优先级/九宫格几何/严格 INI。
+- **纯规则证据仍是底座**：`tests/UI.CoreChecks` 现为 75 项全过（新增真实 472×448 九宫格 1:1 中点裁剪与平铺上限检查、`UiPixelCircle` 圆形几何），覆盖分组/隐藏/点击目标/presenter/cameo 优先级/九宫格几何/严格 INI。
 
 ## 7. 前置能力（见 `docs/sdk-capabilities.md`）
 
@@ -124,7 +125,7 @@
 
 ## 8. 验收清单（待实现后执行）
 
-1. 默认 3×3 面板位置/尺寸为 200×164，贴视口左下；改动 Columns/Rows/Cell*/Gap/Border/Offset 后布局按公式变化；非法值禁用并报错。
+1. 默认 3×3 面板尺寸为 200×164，默认 `BottomMargin=56` 让出底部命令栏（1920×1080 默认 UI 167% 时命令栏条带约 53px）；改动 Columns/Rows/Cell*/Gap/Border/Offset 后布局按公式变化；非法值禁用并报错。
 2. 选中己方混合编队：每分组一格；同 `GroupAs` 合并；`Insignificant`/`DontScore` 按开关隐藏；空格/不足 9 格行为符合 `ShowEmptySlots`。
 3. Cameo 优先级逐一覆盖（PCX/SHP/CameoFile/占位/默认/黑），素材缺失不崩。
 4. 点击有效格：同组己方全保留，其余己方被取消选中，非己方不变；空格无操作；选中边框随当前选择更新。

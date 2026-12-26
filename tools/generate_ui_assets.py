@@ -8,6 +8,8 @@ Outputs (deployed with the Mars mod under the active mod folder):
     assets/ui/mars_white.png   8x8 opaque white; UiNode.Tint gives configurable solid colours.
     assets/ui/mars_frame.pcx   24x24 beveled frame; Mars' own GPL nine-slice fallback border (slice width 8).
     assets/ui/uinocameo.pcx    60x48 neutral missing-cameo placeholder.
+    assets/ui/mars_circle_fill.png  256x256 white opaque antialiased disc (alpha mask) for the BatchBoarding circular range fill; tinted by PreviewFillColor.
+    assets/ui/mars_circle_ring.png  256x256 white opaque antialiased ring (alpha mask) for the circular border; tinted by PreviewBorderColor.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -50,6 +52,30 @@ def make_frame() -> None:
     img.save(OUT / "mars_frame.pcx")
 
 
+def make_circle_textures() -> None:
+    # 256x256 RGBA masks, white with alpha coverage. Stretched to the circle's
+    # bounding square by UiImage and tinted by the range preview colours.
+    # The fill is a 3px antialiased outer edge; the ring is centred on r=0.97 of
+    # the half-size with a ~3px feather so both read cleanly at common radii.
+    size = 256
+    r = size / 2.0
+    fill = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    ring = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    pf, pr = fill.load(), ring.load()
+    ring_center = 0.955 * r
+    ring_half = 2.5
+    for y in range(size):
+        for x in range(size):
+            d = ((x + 0.5) - r) ** 2 + ((y + 0.5) - r) ** 2
+            dist = d ** 0.5
+            fa = max(0.0, min(1.0, r - dist + 0.5))
+            pf[x, y] = (255, 255, 255, int(round(255 * fa)))
+            ra = max(0.0, min(1.0, ring_half - abs(dist - ring_center) + 0.5))
+            pr[x, y] = (255, 255, 255, int(round(255 * ra)))
+    fill.save(OUT / "mars_circle_fill.png")
+    ring.save(OUT / "mars_circle_ring.png")
+
+
 def make_missing_cameo() -> None:
     w, h = 60, 48
     img = Image.new("RGB", (w, h), (24, 30, 42))
@@ -66,4 +92,5 @@ if __name__ == "__main__":
     make_white()
     make_frame()
     make_missing_cameo()
+    make_circle_textures()
     print("generated", sorted(p.name for p in OUT.iterdir()))

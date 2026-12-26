@@ -9,7 +9,7 @@ public enum BoardingGesturePhase
     Pressing = 1,
     /// <summary>已达到长按阈值但位移未超过死区：批量模式已进入，尚无有效拖框。</summary>
     Ready = 2,
-    /// <summary>已达到长按阈值且位移超过死区：正在拖框。</summary>
+    /// <summary>已达到长按阈值且位移超过死区：正在以长按落点为圆心、指针距离为半径拉圆。</summary>
     Dragging = 3,
 }
 
@@ -28,11 +28,11 @@ public enum BoardingGestureOutcome
 public readonly record struct BoardingGestureResult(
     BoardingGesturePhase Phase,
     BoardingGestureOutcome Outcome,
-    UiPixelRect? PreviewRect);
+    UiPixelCircle? PreviewCircle);
 
 /// <summary>
-/// 批量上车的纯本地指针手势状态机：按下计时、长按阈值、位移死区、拖拽屏幕矩形、释放/取消判定。
-/// 只报告意图与本地预览矩形；不读取引擎输入、不绘制、不查询载具、不提交权威命令。
+/// 批量上车的纯本地指针手势状态机：按下计时、长按阈值、位移死区、拖出以长按落点为圆心的屏幕圆形范围、释放/取消判定。
+/// 只报告意图与本地圆形预览；不读取引擎输入、不绘制、不查询载具、不提交权威命令。
 /// </summary>
 public sealed class BatchBoardingGesture
 {
@@ -58,10 +58,10 @@ public sealed class BatchBoardingGesture
     public bool Enabled => _settings.Enabled;
 
     /// <summary>
-    /// 当前按下点到指针位置的归一化屏幕矩形（按下/按住/拖动期间可用）。
-    /// 与 PreviewRect 不同：不受 ShowRangePreview 开关影响，供提交时交给范围候选查询；不负责绘制。
+    /// 当前以按下点为圆心、指针到按下点距离为半径的屏幕圆（按下/按住/拖动期间可用）。
+    /// 与 PreviewCircle 不同：不受 ShowRangePreview 开关影响，供提交时交给范围候选查询；不负责绘制。
     /// </summary>
-    public UiPixelRect? DragRect => Phase == BoardingGesturePhase.Idle ? null : CurrentPreview();
+    public UiPixelCircle? DragCircle => Phase == BoardingGesturePhase.Idle ? null : CurrentCircle();
 
     public BoardingGestureResult PointerDown(int x, int y, uint nowMilliseconds)
     {
@@ -192,21 +192,13 @@ public sealed class BatchBoardingGesture
         Phase = ExceedsDeadzone() ? BoardingGesturePhase.Dragging : BoardingGesturePhase.Ready;
     }
 
-    private UiPixelRect CurrentPreview()
-    {
-        long dx = DeltaX;
-        long dy = DeltaY;
-        int x = (int)Math.Min((long)_originX, (long)_currentX);
-        int y = (int)Math.Min((long)_originY, (long)_currentY);
-        int width = (int)Math.Abs(dx);
-        int height = (int)Math.Abs(dy);
-        return new UiPixelRect(x, y, width, height);
-    }
+    private UiPixelCircle CurrentCircle()
+        => UiPixelCircle.FromDrag(_originX, _originY, _currentX, _currentY);
 
     private BoardingGestureResult Snapshot(BoardingGestureOutcome outcome)
     {
-        UiPixelRect? preview = Phase == BoardingGesturePhase.Dragging && _settings.ShowRangePreview
-            ? CurrentPreview()
+        UiPixelCircle? preview = Phase == BoardingGesturePhase.Dragging && _settings.ShowRangePreview
+            ? CurrentCircle()
             : null;
         return new BoardingGestureResult(Phase, outcome, preview);
     }

@@ -20,7 +20,8 @@ public sealed record UnitFilterBarSettings
     /// <summary>FrameAsset 尚未就绪（缺失/解码失败/不受支持）时的 Mars 自有 GPL 回退边框；空串=不回退。</summary>
     public string FallbackFrameAsset { get; init; } = "mars_frame.pcx";
     public int LeftOffset { get; init; } = 0;
-    public int BottomMargin { get; init; } = 0;
+    /// <summary>距视口底的额外上移量（像素）。Oreo 的战场视口底边没有扣掉命令栏条带（默认 UI 167% 时约 53px），默认上移 56 以免单位栏压住底边栏。</summary>
+    public int BottomMargin { get; init; } = 56;
     public bool ShowEmptySlots { get; init; } = true;
     public bool HideInsignificant { get; init; } = true;
     public bool HideDontScore { get; init; } = true;

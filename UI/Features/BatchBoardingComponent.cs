@@ -6,6 +6,7 @@ using Oreo.Extensions;
 using Oreo.Extensions.Mars.UI.Config;
 using Oreo.Extensions.Mars.UI.Core;
 using CoreRect = Oreo.Extensions.Mars.UI.Core.UiPixelRect;
+using CoreCircle = Oreo.Extensions.Mars.UI.Core.UiPixelCircle;
 
 namespace Oreo.Extensions.Mars.UI.Features;
 
@@ -241,7 +242,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
         }
 
         long envNow = Environment.TickCount64;
-        CoreRect? preview = MarsBoardingPreviewShare.Get(ctx)?.Rect;
+        CoreCircle? preview = MarsBoardingPreviewShare.Get(ctx)?.Circle;
         if (events.Length > 0)
         {
             Emit("kind=events frame=" + F(frame) + " polled=" + F(events.Length) + " total=" + F(_observedEventCount + events.Length) +
@@ -266,7 +267,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
                         _captureAttempted = false;
                         _captureSucceeded = false;
                         BoardingSessionUpdate down = _session.PointerDown(evt.X, evt.Y, nowMs, selectedIds);
-                        preview = down.PreviewRect;
+                        preview = down.PreviewCircle;
                     }
                     break;
                 case GestureEventKind.Down when evt.Button == GestureButton.Right:
@@ -279,14 +280,14 @@ public partial class BatchBoardingComponent : OreoExtensionBase
                         if (gestures.IsCaptured) gestures.Release();
                         Emit("kind=cancel reason=right-click frame=" + F(frame));
                         }
-                        else preview = MarsBoardingPreviewShare.Get(ctx)?.Rect;
+                        else preview = MarsBoardingPreviewShare.Get(ctx)?.Circle;
                     }
                     break;
                 case GestureEventKind.Move when evt.Button == GestureButton.Left:
                     if (_session.Phase != BoardingGesturePhase.Idle)
                     {
                         BoardingSessionUpdate move = _session.PointerMove(evt.X, evt.Y, nowMs, selectedIds);
-                        preview = move.PreviewRect;
+                        preview = move.PreviewCircle;
                         EmitTransition(frame, "move", move, ref preview);
                     }
                     break;
@@ -299,7 +300,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
                         if (up.Outcome == BoardingGestureOutcome.Commit && up.CommitIntent != null)
                         {
                             _pending = new PendingBoarding { Intent = up.CommitIntent, UpFrame = frame, BaselineRevision = _frameRevision };
-                            Emit("kind=commit-intent frame=" + F(frame) + " rect=" + Rect(up.CommitIntent.ScreenRect) +
+                            Emit("kind=commit-intent frame=" + F(frame) + " circle=" + Circle(up.CommitIntent.ScreenCircle) +
                                 " frozen=" + Ids(up.CommitIntent.FrozenUnitHandles) + " baselineRevision=" + U(_frameRevision));
                         }
                     }
@@ -325,7 +326,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
             {
                 ulong projected = _lastEvtMicros / 1000UL + (ulong)elapsedMs;
                 BoardingSessionUpdate advanced = _session.Advance(unchecked((uint)projected), selectedIds);
-                if (advanced.PreviewRect.HasValue) preview = advanced.PreviewRect;
+                if (advanced.PreviewCircle.HasValue) preview = advanced.PreviewCircle;
                 EmitTransition(frame, "advance", advanced, ref preview);
             }
         }
@@ -343,23 +344,23 @@ public partial class BatchBoardingComponent : OreoExtensionBase
             }
         }
 
-        MarsBoardingPreviewShare.Set(ctx, preview is CoreRect rect ? new BoardingPreviewVisual(rect, settings.PreviewFillColor, settings.PreviewBorderColor) : null);
-        string signature = preview is CoreRect p ? Rect(p) : "-";
+        MarsBoardingPreviewShare.Set(ctx, preview is CoreCircle circle ? new BoardingPreviewVisual(circle, settings.PreviewFillColor, settings.PreviewBorderColor) : null);
+        string signature = preview is CoreCircle p ? Circle(p) : "-";
         if (!string.Equals(signature, _lastPreviewSignature, StringComparison.Ordinal))
         {
             _lastPreviewSignature = signature;
-            Emit("kind=preview frame=" + F(frame) + " rect=" + signature + " fill=" + Rgba(settings.PreviewFillColor) + " border=" + Rgba(settings.PreviewBorderColor));
+            Emit("kind=preview frame=" + F(frame) + " circle=" + signature + " fill=" + Rgba(settings.PreviewFillColor) + " border=" + Rgba(settings.PreviewBorderColor));
         }
     }
 
-    private void EmitTransition(long frame, string label, BoardingSessionUpdate update, ref CoreRect? preview)
+    private void EmitTransition(long frame, string label, BoardingSessionUpdate update, ref CoreCircle? preview)
     {
-        preview = update.PreviewRect;
+        preview = update.PreviewCircle;
         if (update.Phase == BoardingGesturePhase.Ready || update.Phase == BoardingGesturePhase.Dragging)
         {
             EmitErrorOnce("phase:" + update.Phase + ":" + update.Outcome,
                 "kind=phase frame=" + F(frame) + " event=" + label + " phase=" + update.Phase + " outcome=" + update.Outcome +
-                " preview=" + (update.PreviewRect.HasValue ? Rect(update.PreviewRect.Value) : "-") + " frozen=" + Ids(_session?.FrozenUnitHandles ?? Array.Empty<ulong>()));
+                " preview=" + (update.PreviewCircle.HasValue ? Circle(update.PreviewCircle.Value) : "-") + " frozen=" + Ids(_session?.FrozenUnitHandles ?? Array.Empty<ulong>()));
         }
         else if (update.Outcome == BoardingGestureOutcome.Cancel)
         {
@@ -518,8 +519,8 @@ public partial class BatchBoardingComponent : OreoExtensionBase
         if (!(freshEnough || fallback || timeout)) return;
         _pending = null;
         ulong[] rangeIds = snapshot.ToArray();
-        Emit("kind=resolve frame=" + F(frame) + " rangeIds=" + Ids(rangeIds) + " revision=" + U(snapshot.Revision) +
-            " phase=" + snapshot.Phase + " fresh=" + B(freshEnough) + " fallback=" + B(!freshEnough));
+        Emit("kind=resolve frame=" + F(frame) + " rangeIds=" + Ids(rangeIds) + " circle=" + Circle(pending.Intent.ScreenCircle) +
+            " revision=" + U(snapshot.Revision) + " phase=" + snapshot.Phase + " fresh=" + B(freshEnough) + " fallback=" + B(!freshEnough));
 
         ulong[] frozen = pending.Intent.FrozenUnitHandles.ToArray();
         try
@@ -648,7 +649,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
         return text.Length == 0 ? "-" : text;
     }
 
-    private static string Rect(CoreRect r) => r.X + "," + r.Y + "," + r.Width + "," + r.Height;
+    private static string Circle(CoreCircle c) => c.CenterX + "," + c.CenterY + "," + c.Radius;
 
     private static string Rgba(UiRgbaColor c) => c.R + "," + c.G + "," + c.B + "," + c.A;
 }

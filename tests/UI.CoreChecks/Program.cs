@@ -355,17 +355,20 @@ internal static class Program
             Eq((d with { Columns = 9, Rows = 1 }).Validate(out _), true);
         });
 
-        Check("unitbar: default layout 200x164 bottom-left", () =>
+        Check("unitbar: default layout 200x164 bottom-left raised 56 px above frame bottom for the command bar", () =>
         {
+            Eq(d.BottomMargin, 56);
             var layout = UnitFilterBarCore.ComputeLayout(100, 200, 800, 600, d);
-            Eq(layout.Total, new UiPixelRect(100, 636, 200, 164));
+            Eq(layout.Total, new UiPixelRect(100, 580, 200, 164));
             Eq(layout.Cells.Count, 9);
-            Eq(layout.Cells[0], new UiPixelRect(108, 644, 60, 48));
-            Eq(layout.Cells[2], new UiPixelRect(232, 644, 60, 48));
-            Eq(layout.Cells[3], new UiPixelRect(108, 694, 60, 48));
-            Eq(layout.Cells[8], new UiPixelRect(232, 744, 60, 48));
-            Eq(layout.Cells[8].Y + layout.Cells[8].Height, 792);
-            Eq(layout.Total.Y + layout.Total.Height, 800);
+            Eq(layout.Cells[0], new UiPixelRect(108, 588, 60, 48));
+            Eq(layout.Cells[2], new UiPixelRect(232, 588, 60, 48));
+            Eq(layout.Cells[3], new UiPixelRect(108, 638, 60, 48));
+            Eq(layout.Cells[8], new UiPixelRect(232, 688, 60, 48));
+            Eq(layout.Cells[8].Y + layout.Cells[8].Height, 736);
+            // Panel bottom 744 leaves a 56px strip below it for Oreo's command bar at default UI scale (≈53px).
+            Eq(layout.Total.Y + layout.Total.Height, 744);
+            Eq(800 - (layout.Total.Y + layout.Total.Height), 56);
         });
 
         Check("unitbar: layout responds to settings", () =>
@@ -602,14 +605,14 @@ internal static class Program
             var r = g.PointerDown(100, 100, 1000);
             Eq(r.Phase, BoardingGesturePhase.Pressing);
             Eq(r.Outcome, BoardingGestureOutcome.None);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = g.PointerMove(102, 101, 1200);
             Eq(r.Phase, BoardingGesturePhase.Pressing);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = g.PointerUp(102, 101, 1349);
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Vanilla);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(g.Phase, BoardingGesturePhase.Idle);
         });
 
@@ -620,12 +623,12 @@ internal static class Program
             Eq(g.Advance(1349).Phase, BoardingGesturePhase.Pressing);
             var r = g.Advance(1350);
             Eq(r.Phase, BoardingGesturePhase.Ready);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(r.Outcome, BoardingGestureOutcome.None);
             r = g.PointerUp(100, 100, 1350);
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Cancel);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
         });
 
         Check("gesture: drag before threshold activates at threshold; release commits", () =>
@@ -634,29 +637,29 @@ internal static class Program
             g.PointerDown(100, 100, 1000);
             var r = g.PointerMove(150, 120, 1100);
             Eq(r.Phase, BoardingGesturePhase.Pressing);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = g.Advance(1350);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(100, 100, 50, 20));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(100, 100, 53));
             Eq(r.Outcome, BoardingGestureOutcome.None);
             r = g.PointerUp(150, 120, 1350);
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(g.Phase, BoardingGesturePhase.Idle);
         });
 
-        Check("gesture: long press then drag preview is normalized for reverse direction", () =>
+        Check("gesture: long press then drag circle is centred on the press point (same radius both directions)", () =>
         {
             var g = new BatchBoardingGesture(d);
             g.PointerDown(200, 200, 0);
             Eq(g.Advance(350).Phase, BoardingGesturePhase.Ready);
             var r = g.PointerMove(150, 160, 400);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(150, 160, 50, 40));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(200, 200, 64));
             r = g.PointerMove(250, 230, 420);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(200, 200, 50, 30));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(200, 200, 58));
             r = g.PointerUp(250, 230, 430);
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             Eq(r.Phase, BoardingGesturePhase.Idle);
@@ -668,14 +671,14 @@ internal static class Program
             equal.PointerDown(100, 100, 0);
             var r = equal.PointerMove(108, 100, 400);
             Eq(r.Phase, BoardingGesturePhase.Ready);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(equal.PointerUp(108, 100, 400).Outcome, BoardingGestureOutcome.Cancel);
 
             var beyond = new BatchBoardingGesture(d);
             beyond.PointerDown(100, 100, 0);
             r = beyond.PointerMove(109, 100, 400);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(100, 100, 9, 0));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(100, 100, 9));
             Eq(beyond.PointerUp(109, 100, 430).Outcome, BoardingGestureOutcome.Commit);
         });
 
@@ -686,17 +689,17 @@ internal static class Program
             Eq(zero.PointerMove(101, 100, 100).Phase, BoardingGesturePhase.Pressing);
             var r = zero.Advance(350);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(100, 100, 1, 0));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(100, 100, 1));
             Eq(zero.PointerUp(101, 100, 360).Outcome, BoardingGestureOutcome.Commit);
 
             var back = new BatchBoardingGesture(d);
             back.PointerDown(100, 100, 0);
             r = back.PointerMove(130, 100, 350);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            True(r.PreviewRect != null);
+            True(r.PreviewCircle != null);
             r = back.PointerMove(105, 100, 380);
             Eq(r.Phase, BoardingGesturePhase.Ready);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(back.PointerUp(105, 100, 400).Outcome, BoardingGestureOutcome.Cancel);
         });
 
@@ -709,7 +712,7 @@ internal static class Program
             var r = cancel.RightButtonDown();
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Cancel);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(cancel.PointerUp(200, 100, 360).Outcome, BoardingGestureOutcome.None);
 
             var keep = new BatchBoardingGesture(d with { CancelOnRightClick = false });
@@ -718,7 +721,7 @@ internal static class Program
             r = keep.RightButtonDown();
             Eq(r.Phase, BoardingGesturePhase.Dragging);
             Eq(r.Outcome, BoardingGestureOutcome.None);
-            True(r.PreviewRect != null);
+            True(r.PreviewCircle != null);
             Eq(keep.PointerUp(200, 100, 380).Outcome, BoardingGestureOutcome.Commit);
         });
 
@@ -734,7 +737,7 @@ internal static class Program
             var r = g.Cancel();
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Cancel);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(g.Phase, BoardingGesturePhase.Idle);
             Eq(g.PointerUp(200, 150, 360).Outcome, BoardingGestureOutcome.None);
         });
@@ -749,10 +752,26 @@ internal static class Program
             Eq(g.Advance(499).Phase, BoardingGesturePhase.Pressing);
             var r = g.Advance(500);
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = g.PointerUp(180, 100, 500);
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             Eq(r.Phase, BoardingGesturePhase.Idle);
+        });
+
+        Check("gesture: circular range uses floor(distance) radius and per-pixel containment", () =>
+        {
+            var circle = UiPixelCircle.FromDrag(100, 100, 150, 120);
+            Eq(circle, new UiPixelCircle(100, 100, 53));
+            True(circle.Contains(100, 100));
+            True(circle.Contains(153, 100), "center+radius is on the boundary");
+            True(!circle.Contains(154, 100), "one pixel past the radius is outside");
+            True(!circle.Contains(153, 101), "diagonal corner of the bounding square is outside the circle");
+            Eq(circle.Bounds, new UiPixelRect(100 - 53, 100 - 53, 107, 107));
+            // Reverse direction: centre stays the press point, radius is still distance.
+            Eq(UiPixelCircle.FromDrag(100, 100, 50, 100), new UiPixelCircle(100, 100, 50));
+            // Radius 0 at the origin; (3,4) is exactly 5.
+            Eq(UiPixelCircle.FromDrag(100, 100, 100, 100), new UiPixelCircle(100, 100, 0));
+            Eq(UiPixelCircle.FromDrag(100, 100, 103, 104), new UiPixelCircle(100, 100, 5));
         });
     }
 
@@ -1214,7 +1233,7 @@ internal static class Program
     {
         var d = new BatchBoardingSettings();
 
-        Check("session: freezes selection at threshold, later changes ignored, commit carries rect and frozen units", () =>
+        Check("session: freezes selection at threshold, later changes ignored, commit carries circle and frozen units", () =>
         {
             var s = new BatchBoardingSession(d);
             var r = s.PointerDown(100, 100, 1000, new ulong[] { 5, 2, 4 });
@@ -1235,22 +1254,22 @@ internal static class Program
             r = s.Advance(1350, new ulong[] { 7, 3 });
             Eq(r.Phase, BoardingGesturePhase.Dragging);
             Eq(r.Outcome, BoardingGestureOutcome.None);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(100, 100, 50, 20));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(100, 100, 53));
             Eq(r.CommitIntent, null);
             Eq(s.Frozen, true);
             Seq(s.FrozenUnitHandles, new ulong[] { 3, 7 });
 
             r = s.PointerMove(180, 140, 1400, new ulong[] { 1, 2, 3 });
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, (UiPixelRect?)new UiPixelRect(100, 100, 80, 40));
+            Eq(r.PreviewCircle, (UiPixelCircle?)new UiPixelCircle(100, 100, 89));
             Seq(s.FrozenUnitHandles, new ulong[] { 3, 7 });
 
             r = s.PointerUp(180, 140, 1500, new ulong[] { 99 });
             Eq(r.Phase, BoardingGesturePhase.Idle);
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             True(r.CommitIntent != null);
-            Eq(r.CommitIntent!.ScreenRect, new UiPixelRect(100, 100, 80, 40));
+            Eq(r.CommitIntent!.ScreenCircle, new UiPixelCircle(100, 100, 89));
             Seq(r.CommitIntent.FrozenUnitHandles, new ulong[] { 3, 7 });
             Eq(s.Frozen, false);
             Eq(s.FrozenUnitHandles.Count, 0);
@@ -1276,7 +1295,7 @@ internal static class Program
             Eq(s.FrozenUnitHandles.Count, 0);
         });
 
-        Check("session: release event alone crossing threshold+drag freezes and commits with final rect", () =>
+        Check("session: release event alone crossing threshold+drag freezes and commits with final circle", () =>
         {
             var s = new BatchBoardingSession(d);
             s.PointerDown(100, 100, 1000, new ulong[] { 5, 1 });
@@ -1284,7 +1303,7 @@ internal static class Program
             var r = s.PointerUp(130, 100, 1350, new ulong[] { 8, 2 });
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             True(r.CommitIntent != null);
-            Eq(r.CommitIntent!.ScreenRect, new UiPixelRect(100, 100, 30, 0));
+            Eq(r.CommitIntent!.ScreenCircle, new UiPixelCircle(100, 100, 30));
             Seq(r.CommitIntent.FrozenUnitHandles, new ulong[] { 2, 8 });
             Eq(s.Frozen, false);
         });
@@ -1302,7 +1321,7 @@ internal static class Program
             Seq(s.FrozenUnitHandles, new ulong[] { 5 });
             r = s.PointerMove(105, 100, 390, new ulong[] { 10 });
             Eq(r.Phase, BoardingGesturePhase.Ready);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = s.PointerUp(105, 100, 400, new ulong[] { 11 });
             Eq(r.Outcome, BoardingGestureOutcome.Cancel);
             Eq(r.CommitIntent, null);
@@ -1334,11 +1353,11 @@ internal static class Program
             r = keep.PointerUp(200, 100, 400, new ulong[] { 9 });
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             True(r.CommitIntent != null);
-            Eq(r.CommitIntent!.ScreenRect, new UiPixelRect(100, 100, 100, 0));
+            Eq(r.CommitIntent!.ScreenCircle, new UiPixelCircle(100, 100, 100));
             Seq(r.CommitIntent.FrozenUnitHandles, new ulong[] { 7 });
         });
 
-        Check("session: external Cancel clears, disabled session does nothing, preview-off still yields rect", () =>
+        Check("session: external Cancel clears, disabled session does nothing, preview-off still yields circle", () =>
         {
             var c = new BatchBoardingSession(d);
             c.PointerDown(100, 100, 0, new ulong[] { 4, 2 });
@@ -1363,15 +1382,15 @@ internal static class Program
             noPreview.PointerDown(100, 100, 0, new ulong[] { 2, 1 });
             r = noPreview.Advance(350, new ulong[] { 3 });
             Eq(r.Phase, BoardingGesturePhase.Ready);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             Eq(noPreview.Frozen, true);
             r = noPreview.PointerMove(180, 100, 400, new ulong[] { 9 });
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, null);
+            Eq(r.PreviewCircle, null);
             r = noPreview.PointerUp(180, 100, 410, new ulong[] { 9 });
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             True(r.CommitIntent != null);
-            Eq(r.CommitIntent!.ScreenRect, new UiPixelRect(100, 100, 80, 0));
+            Eq(r.CommitIntent!.ScreenCircle, new UiPixelCircle(100, 100, 80));
             Seq(r.CommitIntent.FrozenUnitHandles, new ulong[] { 3 });
         });
 
@@ -1510,12 +1529,12 @@ internal static class Program
             Eq(session.Advance(1499, new ulong[] { 6, 2, 4, 1, 5, 3 }).Phase, BoardingGesturePhase.Pressing);
             var r = session.Advance(1500, new ulong[] { 6, 2, 4, 1, 5, 3 });
             Eq(r.Phase, BoardingGesturePhase.Dragging);
-            Eq(r.PreviewRect, null, "preview disabled by INI");
+            Eq(r.PreviewCircle, null, "preview disabled by INI");
             Seq(session.FrozenUnitHandles, new ulong[] { 1, 2, 3, 4, 5, 6 });
             r = session.PointerUp(180, 100, 1510, new ulong[] { 99 });
             Eq(r.Outcome, BoardingGestureOutcome.Commit);
             True(r.CommitIntent != null);
-            Eq(r.CommitIntent!.ScreenRect, new UiPixelRect(100, 100, 80, 0));
+            Eq(r.CommitIntent!.ScreenCircle, new UiPixelCircle(100, 100, 80));
             var plan = BatchBoardingPlanner.Plan(r.CommitIntent.FrozenUnitHandles, carriers, settings, (_, _) => true);
             Seq(plan.Assignments, new[]
             {

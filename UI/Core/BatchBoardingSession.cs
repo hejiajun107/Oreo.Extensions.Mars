@@ -5,15 +5,15 @@ using System.Linq;
 namespace Oreo.Extensions.Mars.UI.Core;
 
 /// <summary>
-/// 一次有效批量拖框释放的意图数据：归一化屏幕范围 + 手势进入批量模式时冻结的己方单位稳定句柄（升序、只读快照）。
+/// 一次有效批量拖圆释放的意图数据：屏幕圆形范围（圆心=长按落点，半径=指针距离）+ 手势进入批量模式时冻结的己方单位稳定句柄（升序、只读快照）。
 /// 不包含候选载具或最终分配；适配层据范围查询真实载具/容量/可接纳性后调用 BatchBoardingPlanner，再经权威复制通道提交。
 /// </summary>
-public sealed record BoardingCommitIntent(UiPixelRect ScreenRect, IReadOnlyList<ulong> FrozenUnitHandles);
+public sealed record BoardingCommitIntent(UiPixelCircle ScreenCircle, IReadOnlyList<ulong> FrozenUnitHandles);
 
 public readonly record struct BoardingSessionUpdate(
     BoardingGesturePhase Phase,
     BoardingGestureOutcome Outcome,
-    UiPixelRect? PreviewRect,
+    UiPixelCircle? PreviewCircle,
     BoardingCommitIntent? CommitIntent);
 
 /// <summary>
@@ -101,22 +101,22 @@ public sealed class BatchBoardingSession
             _latestSelection = latest;
         }
 
-        // 先推进到最终指针坐标/相位，记录提交瞬间的范围矩形，再让手势状态机复位并给出结果。
+        // 先推进到最终指针坐标/相位，记录提交瞬间的范围圆，再让手势状态机复位并给出结果。
         _gesture.PointerMove(x, y, nowMilliseconds);
         CaptureIfNeeded();
         var finalPhase = _gesture.Phase;
-        UiPixelRect? finalRect = finalPhase == BoardingGesturePhase.Dragging ? _gesture.DragRect : null;
+        UiPixelCircle? finalCircle = finalPhase == BoardingGesturePhase.Dragging ? _gesture.DragCircle : null;
         var r = _gesture.PointerUp(x, y, nowMilliseconds);
 
         BoardingCommitIntent? intent = null;
-        if (r.Outcome == BoardingGestureOutcome.Commit && finalRect.HasValue)
+        if (r.Outcome == BoardingGestureOutcome.Commit && finalCircle.HasValue)
         {
-            intent = new BoardingCommitIntent(finalRect.Value, _frozen);
+            intent = new BoardingCommitIntent(finalCircle.Value, _frozen);
         }
         _frozen = Array.Empty<ulong>();
         _frozenCaptured = false;
         _latestSelection = Array.Empty<ulong>();
-        return new BoardingSessionUpdate(r.Phase, r.Outcome, r.PreviewRect, intent);
+        return new BoardingSessionUpdate(r.Phase, r.Outcome, r.PreviewCircle, intent);
     }
 
     public BoardingSessionUpdate RightButtonDown()
@@ -161,7 +161,7 @@ public sealed class BatchBoardingSession
     }
 
     private BoardingSessionUpdate Map(BoardingGestureResult r)
-        => new(r.Phase, r.Outcome, r.PreviewRect, null);
+        => new(r.Phase, r.Outcome, r.PreviewCircle, null);
 
     private static ulong[] Normalize(IEnumerable<ulong> selectedHandles)
     {
