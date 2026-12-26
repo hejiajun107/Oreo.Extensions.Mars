@@ -32,6 +32,7 @@ public static class UiSettingsLoader
             CellGap = Int(source, S, "CellGap", d.CellGap, 0, 64),
             BorderWidth = Int(source, S, "BorderWidth", d.BorderWidth, 0, 64),
             FrameAsset = Str(source, S, "FrameAsset", d.FrameAsset),
+            FallbackFrameAsset = Str(source, S, "FallbackFrameAsset", d.FallbackFrameAsset),
             LeftOffset = Int(source, S, "LeftOffset", d.LeftOffset, -4096, 4096),
             BottomMargin = Int(source, S, "BottomMargin", d.BottomMargin, 0, 4096),
             ShowEmptySlots = Bool(source, S, "ShowEmptySlots", d.ShowEmptySlots),

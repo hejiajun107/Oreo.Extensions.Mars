@@ -15,3 +15,8 @@
 *.user
 Thumbs.db
 .DS_Store
+
+# User-supplied retail/third-party frame artwork (not redistributed; see docs)
+/assets/ui/uiext.pcx
+__pycache__/
+*.pyc

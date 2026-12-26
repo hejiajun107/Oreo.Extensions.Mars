@@ -5,7 +5,7 @@
 | 功能 ID | `mars.ui.unit_filter_bar` |
 | 归属模块 | `UI`（`Oreo.Extensions.Mars.UI`） |
 | 来源 | 行为复刻：`F:/work/DP-Extension/DPExtension-Dionysus/Projects/Extension.UI/` 的 `UnitFilterPanel.cs`、`UnitFilterButton.cs`、`UnitGroup.cs` 及 `UIRoot.cs` 的挂载/清理顺序 |
-| 当前状态 | **已接线，部分验证**：真实组件 `mars.ui.unit_filter_bar@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest；NativeAOT 真实静音客户端已验证配置/选择读取、cameo 图标 + Mars 自绘九宫格边框 + 选中黄框像素、点击格调用 C3 本地 Remove；多分组点击/真实鼠标点击/CoreCLR 完整交互未验证，详见 §6 |
+| 当前状态 | **已接线，部分验证**：真实组件 `mars.ui.unit_filter_bar@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest；NativeAOT 真实静音客户端已验证配置/选择读取、真实零售 `uiext.pcx` 472×448 九宫格边框（1:1 中点裁剪，逐像素一致，§10）、cameo 图标 + Mars 自绘九宫格边框/回退 + 选中黄框像素、点击格调用 C3 本地 Remove；多分组点击/真实鼠标点击/CoreCLR 完整交互未验证，详见 §6、§10 |
 | INI 节 | 物理 `[Oreo.Extensions.Mars.UI.UnitFilterBar]`（逻辑 `Mars.UI.UnitFilterBar`） |
 
 > 本文只记录目标行为、INI 契约与验收条件，不表示 Oreo 已具备实现所需渲染/选择能力。前置能力见第 7 节。
@@ -28,7 +28,7 @@
   - `X = view.X + LeftOffset`，`Y = view.Y + view.Height - TotalHeight - BottomMargin`，默认贴视口左下。
 - 单元按行优先排列，从边框内沿 `(X+BorderWidth, Y+BorderWidth)` 开始，每格尺寸 `CellWidth×CellHeight`，间距 `CellGap`。
 - 面板先铺 `BackgroundColor` 实心底，再画九宫格边框素材 `FrameAsset`，最后画各格子 cameo；容量不足且 `ShowEmptySlots=true` 时，空格画纯黑底。
-- 边框是参考实现的 `uiext.pcx` 九宫格切片：四角原尺寸、边条按方向平铺/延展、中心不画；Oreo 适配层必须遵守对应素材的透明色/切片规则，不能假定通用 UI 框架自带该素材。
+- 边框是参考实现的 `uiext.pcx` 九宫格切片：四角原尺寸；**边条 1:1 采样、不拉伸**——源边条不短于目标跨度时取中点裁剪（`offset = (源跨度 - 目标跨度) / 2`，整数向下取整；真实素材 472×448、边宽 8、目标 200×164 时上/下边取源 x=144..327，左/右边取源 y=150..297），短于目标时从源边条起点平铺、最后一块按目标剩余长度裁剪；中心不画。Oreo 适配层必须遵守对应素材的透明色/切片规则，不能假定通用 UI 框架自带该素材。实现在 Mars 的 `NineSliceGeometry`（不是引擎功能）：`BorderWidth` 配置 0..64 默认为 8，同时被源素材半边与目标半边夹紧；平铺块数超过内部上限 `MaxTilesPerEdge=32` 时该边退回整条源边条拉伸（仅极端病态小图触发）。组件在预览层之前预分配 `4 + 4*32 = 132` 个不可交互 Image 节点作为节点池（总节点 202 个），按 `NineSliceGeometry` 输出顺序绑定 `Image/SourceRect/Rect/Visible`。
 
 ### 2.2 扫描与分组
 
@@ -75,7 +75,8 @@
 | `CellHeight` | int | `48` | 16..256 | 单格高（像素） |
 | `CellGap` | int | `2` | 0..64 | 相邻格间距（像素） |
 | `BorderWidth` | int | `8` | 0..64 | 九宫格边框边宽；0 时不画边框 |
-| `FrameAsset` | string | `uiext.pcx` | 非空资源名；空串=禁用边框 | 边框素材；缺失时记录一次并降级为无边框，不崩 |
+| `FrameAsset` | string | `uiext.pcx` | 非空资源名；空串=禁用边框 | 首选边框素材（默认指向用户本地提供的真实零售 `uiext.pcx`；不随仓库分发） |
+| `FallbackFrameAsset` | string | `mars_frame.pcx` | 空串或资源名 | `FrameAsset` 未就绪（缺失/解码失败/不受支持）时的 Mars 自有 GPL 回退边框；空串=无回退；回退也未就绪时降级为无边框，不崩 |
 | `LeftOffset` | int | `0` | -4096..4096 | 相对视口左缘水平偏移（右为正） |
 | `BottomMargin` | int | `0` | 0..4096 | 距视口底的额外上移量（像素） |
 | `ShowEmptySlots` | bool | `true` | INI 布尔 | 分组不足容量时是否以黑色空格保留布局 |
@@ -107,9 +108,9 @@
 **已接线，部分验证（NativeAOT 真实静音客户端有像素证据）。** 真实组件 `UI/Features/UnitFilterBarComponent.cs` 通过 `MarsFeatureIniSource`/`MarsFeatureConfigCache<UnitFilterBarSettings>` 读取物理节 `[Oreo.Extensions.Mars.UI.UnitFilterBar]`；在 `HookFrameEnd` 读 `ExtensionLocalSelection.TryGetSnapshot` 的选中单位，经 `Techno.TryReadTypeText` 取 `Id`/`Image`/`CameoPCX`/`Cameo`/`GroupAs`，用 `ObjectType.Insignificant/DontScore` 与 `UnitFilterBarCore`/`UnitFilterBarPresenter` 分组；用 `UiImage`（`mcvicon.shp` 等 cameo）、Mars 自有 `mars_white.png`（可染色纯底）+ `uiext.pcx`（`UI/Core/NineSliceGeometry.cs` 自绘九宫格）+ 1px 高亮边框绘制到扩展覆盖层；点击有效格调用 `ExtensionLocalSelection.Remove(己方非同行句柄)`。
 
 - **已验证（NativeAOT 真实静音 debug 客户端，`artifacts/probes/unitbar-frame-20261226-200317`）**：组件注册/配置读取；选中 `0x167` 后 `groups=1 keys=AMCV`、`images=AMCV=mcvicon.shp`；宿主日志 `Art=uiext.pcx: local asset drawn at 24x24`（先请求后解析）与 `Art=mcvicon.shp: local asset drawn at 60x48`；PPM 选中前后左下角区域 **2,737 个像素变化**（含 cameo 图标 + 选中黄框 + 自绘九宫格面板），取消选择后该区域与选中前逐字节一致；覆盖层 `runs/instances` 随选中/取消变化（2→4 runs、11→25→19 instances）。
-- **已实现但本轮未以真实客户端输入/像素验证**：多分组（2+ 类型或同 `GroupAs` 多对象）的 cameo 分格与隐藏标记过滤；真实鼠标点击某格后的 C3 Remove 回执与后续选中集（`OnSlotClick` 已实现并调用公开 C3 API，但探针只通过 driver 驱动选中变化）；`FrameAsset` 缺失/占位回退；CoreCLR 的选中变化/像素（CoreCLR 已真实加载三项组件并读配置/active，未驱动选中）；`ApplyToBuilding...` 无关。
-- **当前素材**：默认 `FrameAsset=uiext.pcx`、`MissingCameoAsset=uinocameo.pcx` 由 Mars 自有 `tools/generate_ui_assets.py` 生成到 `assets/ui/`（自绘 GPL 兼容素材，未使用参考仓库二进制）；`mars_white.png` 是 8×8 可染色实底。配置可直接替换为其他真实素材名（宿主只解析本地资源名，不探路径）。
-- **纯规则证据仍是底座**：`tests/UI.CoreChecks` 现为 73 项全过，覆盖分组/隐藏/点击目标/presenter/cameo 优先级/九宫格几何/严格 INI。
+- **已实现但本轮未以真实客户端输入/像素验证**：多分组（2+ 类型或同 `GroupAs` 多对象）的 cameo 分格与隐藏标记过滤；真实鼠标点击某格后的 C3 Remove 回执与后续选中集（`OnSlotClick` 已实现并调用公开 C3 API，但探针只通过 driver 驱动选中变化）；CoreCLR 的选中变化/像素（CoreCLR 已真实加载三项组件并读配置/active，未驱动选中）；`ApplyToBuilding...` 无关。
+- **当前素材**：`FrameAsset` 默认 `uiext.pcx` 指向**用户本地提供的真实零售素材**（原件 472×448 24-bit 3-plane direct-RGB PCX，SHA-256 `4de0a93c…`；不随仓库分发，`.gitignore` 忽略 `assets/ui/uiext.pcx`）；`FallbackFrameAsset` 默认 `mars_frame.pcx` 是 Mars 自有 `tools/generate_ui_assets.py` 生成的 24×24 GPL 回退边框（边宽 8）；`MissingCameoAsset` 默认 `uinocameo.pcx` 为自有 60×48 占位；`mars_white.png` 是 8×8 可染色实底。配置可直接替换为其他真实素材名（宿主只解析本地资源名，不探路径）。真实素材的加载、切法、清理与许可边界详见 §10。
+- **纯规则证据仍是底座**：`tests/UI.CoreChecks` 现为 74 项全过（新增真实 472×448 九宫格 1:1 中点裁剪与平铺上限检查），覆盖分组/隐藏/点击目标/presenter/cameo 优先级/九宫格几何/严格 INI。
 
 ## 7. 前置能力（见 `docs/sdk-capabilities.md`）
 
@@ -135,3 +136,45 @@
 - 无面板：先看 `Enabled`、是否加载到 `[Mars.UI.UnitFilterBar]` 节、是否配置校验失败被禁用；再看是否有己方选中对象，是否全被 `Insignificant`/`DontScore` 隐藏。
 - 有格无图：依次检查 rules `Image`→art `CameoPCX`/`Cameo` 名、素材文件、调色板与占位配置。
 - 点格未过滤：确认对象所有权判定、分组键、以及使用的是 C3 提供的本地选中操作而非只刷新绘制缓存。
+
+## 10. 真实 `uiext.pcx` 素材：格式、切法、清理与许可边界（2026-12-27 更新）
+
+### 10.1 素材来源与许可边界
+
+- 用户提供真实零售素材 `F:\ra2素材\uiext.pcx`：48,045 B，SHA-256 `4de0a93c6073f2f9c532605adcd246955ceb6ee05fabca06f01e4ce62befcfa0`。
+- **这是用户本地持有的第三方/零售游戏素材，不是 Mars 的自有资产，不能提交进 GPL-3.0-only 仓库，也不随仓库或 NuGet 包分发。** `.gitignore` 明确忽略 `/assets/ui/uiext.pcx`；Mars 仓库只提交自绘的 GPL 替代品 `assets/ui/mars_frame.pcx`、`uinocameo.pcx`、`mars_white.png`。
+- 参考实现源码（`F:/work/DP-Extension/.../Extension.UI/PanelFrame.cs`）只用于行为研究，未复制其二进制或代码进 Mars；Oreo 引擎侧本轮无改动（原样用 C4 的 3-plane direct-RGB PCX 解码支持，引擎侧无新提交）。
+- 使用者在自己的机器上把自有素材放到 `assets/ui/uiext.pcx`（被忽略，永不提交），或调用 `tools/import_real_uiext.py <原件>` 生成清理后的同名文件（见 §10.3）。重新克隆仓库后该文件不存在时，组件自动回退到 Mars 自有 `mars_frame.pcx`。
+
+### 10.2 文件格式与切片语义（已实测）
+
+- 格式：PCX manufacturer 10、version 5、encoding 1（RLE）、bpp 8、**planes 3**、bytesPerLine 472、rect 0..471 × 0..447，即 **472×448 24-bit 直接 RGB 三平面交错 RLE**（不是调色板 PCX）。解码完整消费 48,045 B；Oreo C4 的 `local_assets.rs::decode_pcx` 支持该格式，透明色是**精确** `(255,0,255)`（direct RGB 逐字节匹配，不做容差/alpha）。
+- 像素结构：斜角立体边框；top rows 0..4 实体（内区从 y=5）；bottom 443..447；left cols 0..4（内区 x=5..465，461 宽）；right 466..471。内部 461×438 全洋红透明；四角附近有 15 个近洋红抗锯齿像素（全图仅此 15 个；原 `PanelFrame` 注释也指出“透明色按精确值匹配，四角的抗锯齿过渡像素会漏过 colorkey，需在切片时重写 FixCornerFringe”）。
+- 切法：**固定 8px 角/边**（参考 `PanelFrame.Slice = 8`）。四角为 8×8 原尺寸；边条按 §2.1 的 1:1 中点裁剪/平铺；中心不画。Mars `NineSliceGeometry.Compute(dest=200×164 @ (0,1276), 472, 448, 8)` 输出恰好 8 片：TL 源 (0,0,8,8)、Top 源 (144,0,184,8)、TR 源 (464,0,8,8)、Left 源 (0,150,8,148)、Right 源 (464,150,8,148)、BL 源 (0,440,8,8)、Bottom 源 (144,440,184,8)、BR 源 (464,440,8,8)。
+- 宿主取图行为：`UiNode.SourceRect` 像素坐标按 1:1 最近邻采样、`Rect` 为精确目标尺寸；因此边条不再被拉伸，条带像素与源素材逐字节一致。
+
+### 10.3 抗锯齿残留清理工具（本地导入）
+
+- `tools/import_real_uiext.py`：用 Python 标准库解码原件 3-plane RLE PCX → 只在四个 `slice×slice`（默认 8）角块内找“洋红过渡”像素（RGB565 口径 `r>>3>=10 && b>>3>=10 && g>>2<=8`，且不是精确洋红）→ 在 5×5 邻域找最近的非黑、非洋红过渡前景色（扫描顺序 dy 升序、dx 升序、距离严格更小时替换，与参考 `FixCornerFringe` 一致的 tie-break）→ 按 `g / 邻点g`（上限 63）缩放前景色、无参考则黑 → 重新编码为 3-plane direct-RGB RLE PCX，写入默认 `assets/ui/uiext.pcx`（被忽略）；原件不改。
+- 实测原件命中 17 个过渡像素（参考 565 阈值下的 15 个近洋红 + 2 个较暗的洋红过渡）；清理后文件 48,033 B，SHA-256 `ecee7cd6…`，解码回读逐字节自检通过；8px 角块外像素不变。清理样例：`(1,0) (240,0,240)→(0,0,0)`、`(469,0) (171,3,173)→(17,2,19)`、`(1,447) (150,19,150)→(39,18,39)`。
+- 这是对参考实现 565 算法的 8-bit RGB 适配（Mars 侧工具），**不是**引擎 C4 的通用行为；Oreo 解码器仍只做精确洋红键控。
+
+### 10.4 NativeAOT 真实静音客户端验证（2026-12-27 01:06，当前 pack）
+
+- 环境：debug exe `I:\vera\Oreo\target\owned-worktrees\f377168b919a7d89\debug\vera20k.exe` SHA-256 `e8987068…`；Mars NativeAOT pack SHA-256 `0572799dae3dee27fc6516bc88ab25f59699721c410bd965bfea68f27313758a`（2,082,304 B）；静音窗口、真实 2560×1440、driver 驱动选中/清除；`-Frames 130 -SelIds '166,16c,16d,167' -SelectFrame 20 -ClearFrame 100 -CaptureFrames '20,32,110'`。
+- 清理后真实素材 run `artifacts/probes/run-unitbar-realclean-20261227-010622`（exit 0、clean shutdown、extension unloaded、3 PPM）。日志：`Art=uiext.pcx: local asset drawn at 472x448`；选中后 `groups frame=21 count=3 keys=FV|E1|MTNK`、`images signature=FV=fvicon.shp|E1=giicon.shp|MTNK=gtnkicon.shp`；三张 cameo 均 `local asset drawn at 60x48`；`ui overlay applied ... nodes=202 ... instances=37`（选中）/`instances=19`（空态）；清选后恢复。
+- 像素证据（`capture/ui_capture_t32_f32.ppm`，面板 x0..199,y1276..1439）：TL/TR/BL/BR 四角各 53/57/55/58 个非透明像素与清理后源素材**逐像素完全一致（mismatch 0）**；Top/Bottom/Left/Right 四条边中段各 920/920/740/888 个非透明像素**逐像素完全一致（mismatch 0，均值差 0）**；面板内近洋红像素 **0**、精确洋红像素 **0**；frame20（尚未选中）到 frame32（选中）面板内仅 8,437 像素变化（cameo 格/空格出现），**边框条带 0 像素变化**（边框在各帧稳定一致）。
+- 同 run frame20 vs 110 整屏差异很大（屏中央其它场景动画/遮挡，与面板无关）；面板区 frame20 vs 110 逐字节一致。**不要跨 run 比较整屏**（不同 run 的屏中央内容不同）；本结论只用同一 run 内的面板区。
+- 实测修正过程：改法前的旧几何（整条源边条缩放到中段宽度，宿主最近邻）在 `run-unitbar-realuiext-20261227-002052` 中四角与源素材一致，但边条是压缩采样、非 1:1；改为中点裁剪后 `run-unitbar-realuiext2-20261227-004727`（原始未清理素材）四角+四边中段已全部逐像素一致，仅剩 11 个近洋红残留点；清理素材后即上述 `realclean` run 全部一致且残留为 0。
+
+### 10.5 缺省/回退实测（`FallbackFrameAsset`）
+
+- run `artifacts/probes/run-unitbar-fallback-20261227-010703`：部署目录故意不放 `uiext.pcx`（`-AssetDir artifacts/probes/no-real-uiext-assets`，只有 `mars_frame.pcx`/`uinocameo.pcx`/`mars_white.png`），其余参数同上。日志：`Art=uiext.pcx: local asset missing from every local source is not drawable; the node shows none`（宿主对 Missing 状态记录一次）→ 随后 `Art=mars_frame.pcx: local asset drawn at 24x24`；空态 `instances=12` → 选中 `instances=37`/`instances=117`（选中时 8×8 九宫格平铺至 200×164，多条边平铺为多块节点；`nodes=202`）。exit 0 / clean / unloaded。
+- 像素证据：回退面板四角 8×8 与平铺块（上边 23 块 + 左 18 整块 + 末块 4 高）均与 24×24 `mars_frame.pcx` 逐像素一致，无洋红残留；中心不画。证明真实素材缺失时不会空白或崩溃，而是可用的 GPL 回退边框。
+- 未验证：`FrameAsset` 指向解码失败/不支持格式的素材时回退是否同样生效（逻辑上走同一 `!Found` 分支，但本轮只实测 Missing）；回退素材也可被 INI 改名为任意本地素材。
+
+### 10.6 相关提交与命令
+
+- `python tools/import_real_uiext.py "F:\ra2素材\uiext.pcx"` 生成本地 `assets/ui/uiext.pcx`（可选；不执行则用原件或回退）。
+- `tools/run-muted-probe.ps1 -AssetDir <dir>` 可指定部署源目录（默认 `assets/ui`），用于真实素材/缺省素材 A/B 实测；结果 JSON 记录 `assetDir`。
+- `dotnet run --project tests\UI.CoreChecks\UI.CoreChecks.csproj -c Release --nologo`：74 passed, 0 failed。

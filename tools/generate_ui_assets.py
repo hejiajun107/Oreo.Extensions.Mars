@@ -4,8 +4,9 @@ Run from the repository root:
     python tools/generate_ui_assets.py
 
 Outputs (deployed with the Mars mod under the active mod folder):
+    NOTE: the real `uiext.pcx` frame art is user-supplied (not redistributed here).
     assets/ui/mars_white.png   8x8 opaque white; UiNode.Tint gives configurable solid colours.
-    assets/ui/uiext.pcx        24x24 beveled frame; Mars' own nine-slice border (slice width 8).
+    assets/ui/mars_frame.pcx   24x24 beveled frame; Mars' own GPL nine-slice fallback border (slice width 8).
     assets/ui/uinocameo.pcx    60x48 neutral missing-cameo placeholder.
 """
 from pathlib import Path
@@ -46,7 +47,7 @@ def make_frame() -> None:
             else:
                 c = (28, 32, 40)
             px[x, y] = c
-    img.save(OUT / "uiext.pcx")
+    img.save(OUT / "mars_frame.pcx")
 
 
 def make_missing_cameo() -> None:

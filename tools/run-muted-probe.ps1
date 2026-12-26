@@ -13,7 +13,8 @@ param(
     [string]$AppendMapIni = '',
     [ValidateSet('native','coreclr')][string]$Backend = 'native',
     [string]$BridgeDll = '',
-    [switch]$GestureLongOnly
+    [switch]$GestureLongOnly,
+    [string]$AssetDir = ''
 )
 # Muted hidden real-client probe for Mars. It loads the unmodified NativeAOT Mars
 # pack plus the existing SelectionHighlight probe driver (only calls generic
@@ -36,7 +37,8 @@ foreach ($item in @('spawnmap.map', 'VERA.INI', 'config.toml', 'spawn.ini')) {
 $modName = 'MarsUI'
 $modDir = Join-Path $run ('Mods\' + $modName)
 New-Item -ItemType Directory -Force -Path $modDir | Out-Null
-Copy-Item -Path (Join-Path $mars 'assets\ui\*') -Destination $modDir -Force
+$assetSource = if ([string]::IsNullOrEmpty($AssetDir)) { Join-Path $mars 'assets\ui' } else { $AssetDir }
+Copy-Item -Path (Join-Path $assetSource '*') -Destination $modDir -Force
 if (-not [string]::IsNullOrEmpty($ConfigIni)) {
     Add-Content -LiteralPath (Join-Path $run 'spawnmap.map') -Value ("`n" + $ConfigIni.Trim() + "`n") -Encoding ascii
     Set-Content -LiteralPath (Join-Path $run 'probe-config.ini') -Value $ConfigIni -Encoding utf8
@@ -111,7 +113,7 @@ try {
         packSha256 = (Get-FileHash -LiteralPath $(if ($Backend -eq 'coreclr') { $coreClrPack } else { $marsPack }) -Algorithm SHA256).Hash.ToLowerInvariant()
         packBytes = (Get-Item -LiteralPath $(if ($Backend -eq 'coreclr') { $coreClrPack } else { $marsPack })).Length
         runDir = $run; exitCode = $p.ExitCode; frames = $Frames; selIds = $SelIds; selectFrame = $SelectFrame; clearFrame = $ClearFrame
-        captureFrames = $CaptureFrames; ppmFiles = $ppms; markers = $markers
+        captureFrames = $CaptureFrames; ppmFiles = $ppms; markers = $markers; assetDir = $assetSource
         shutdownClean = ($raw -match 'VERA20k shut down cleanly'); extUnloaded = ($raw -match 'native extensions shutdown:')
     }
     $result | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath (Join-Path $out ($Tag + '-result.json')) -Encoding utf8

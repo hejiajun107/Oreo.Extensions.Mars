@@ -45,7 +45,9 @@ public partial class UnitFilterBarComponent : OreoExtensionBase
     private UiNode? _backdrop;
     private UiImage _solidImage;
     private UiImage _frameImage;
+    private UiImage _fallbackFrameImage;
     private bool _frameRequested;
+    private bool _frameFallbackRequested;
     private readonly List<SlotNodes> _slots = new();
     private UiNode[] _frameNodes = Array.Empty<UiNode>();
     private UiNode? _previewFill;
@@ -408,6 +410,9 @@ public partial class UnitFilterBarComponent : OreoExtensionBase
         _frameRequested = settings.BorderWidth > 0 && !string.IsNullOrEmpty(settings.FrameAsset);
         if (_frameRequested) UiImage.TryCreate(settings.FrameAsset, out _frameImage);
         else _frameImage = UiImage.None;
+        _frameFallbackRequested = _frameRequested && !string.IsNullOrEmpty(settings.FallbackFrameAsset);
+        if (_frameFallbackRequested) UiImage.TryCreate(settings.FallbackFrameAsset, out _fallbackFrameImage);
+        else _fallbackFrameImage = UiImage.None;
 
         var root = new UiNode("mars.unitbar.root", new UiRect(0, 0, 1, 1));
         _backdrop = new UiNode("mars.unitbar.backdrop", new UiRect(0, 0, 1, 1)) { Image = _solidImage, Tint = Opaque(settings.BackgroundColor) };
@@ -435,8 +440,12 @@ public partial class UnitFilterBarComponent : OreoExtensionBase
             _slots.Add(nodes);
         }
 
-        _frameNodes = new UiNode[8];
-        for (int part = 0; part < 8; part++)
+        // Pre-allocate the whole nine-slice pool before the preview layer so
+        // plain tiling can never reorder nodes over the drag rectangle.
+        // NineSliceGeometry caps each edge at MaxTilesPerEdge tiles; four
+        // corners + four edges bound the pool exactly.
+        _frameNodes = new UiNode[4 + 4 * NineSliceGeometry.MaxTilesPerEdge];
+        for (int part = 0; part < _frameNodes.Length; part++)
         {
             _frameNodes[part] = new UiNode("mars.unitbar.frame." + F(part), new UiRect(0, 0, 1, 1)) { Image = _solidImage, Visible = false };
             root.Add(_frameNodes[part]);
@@ -560,42 +569,88 @@ public partial class UnitFilterBarComponent : OreoExtensionBase
         }
     }
 
+    private bool TryFrameInfo(ExtensionUi ui, UiImage image, out UiImageInfo info)
+    {
+        info = default;
+        if (image.IsNone) return false;
+        return ui.TryGetImageInfo(image, out info);
+    }
+
+    private static bool IsPendingStatus(UiImageStatus status)
+        => status == UiImageStatus.Pending;
+
     private void UpdateFrame(ExtensionUi ui, UnitFilterBarSettings settings, UnitFilterBarLayout layout)
     {
         bool ready = false;
-        if (_frameRequested && ui.TryGetImageInfo(_frameImage, out UiImageInfo info) && info.Found && info.Width > 0 && info.Height > 0)
+        if (_frameRequested)
         {
-            var dest = new CoreRect(layout.Total.X, layout.Total.Y, layout.Total.Width, layout.Total.Height);
-            IReadOnlyList<NineSlicePlacement> parts = NineSliceGeometry.Compute(dest, info.Width, info.Height, settings.BorderWidth);
-            if (parts.Count > 0)
+            // The configured retail asset wins; only an unavailable primary
+            // (Missing/Failed/Unsupported/Invalid/Limit) uses Mars' own GPL
+            // fallback frame. Pending waits for the host's resolution pass.
+            UiImage chosen = UiImage.None;
+            UiImageInfo info = default;
+            bool primaryInfo = TryFrameInfo(ui, _frameImage, out UiImageInfo primary);
+            if (primaryInfo && primary.Found)
             {
-                for (int part = 0; part < _frameNodes.Length; part++)
+                chosen = _frameImage;
+                info = primary;
+            }
+            else if (_frameFallbackRequested)
+            {
+                if (TryFrameInfo(ui, _fallbackFrameImage, out UiImageInfo fallback) && fallback.Found)
                 {
-                    _frameNodes[part].Visible = false;
+                    chosen = _fallbackFrameImage;
+                    info = fallback;
                 }
-                foreach (NineSlicePlacement p in parts)
+            }
+
+            if (!chosen.IsNone && info.Found && info.Width > 0 && info.Height > 0)
+            {
+                var dest = new CoreRect(layout.Total.X, layout.Total.Y, layout.Total.Width, layout.Total.Height);
+                IReadOnlyList<NineSlicePlacement> parts = NineSliceGeometry.Compute(dest, info.Width, info.Height, settings.BorderWidth);
+                if (parts.Count > 0 && parts.Count <= _frameNodes.Length)
                 {
-                    UiNode node = _frameNodes[(int)p.Part];
-                    node.Image = _frameImage;
-                    node.Rect = Rect(p.Destination);
-                    node.SourceRect = new SdkRect(p.Source.X, p.Source.Y, p.Source.Width, p.Source.Height);
-                    node.Visible = true;
+                    for (int i = 0; i < _frameNodes.Length; i++) _frameNodes[i].Visible = false;
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        NineSlicePlacement p = parts[i];
+                        UiNode node = _frameNodes[i];
+                        node.Image = chosen;
+                        node.Rect = Rect(p.Destination);
+                        node.SourceRect = new SdkRect(p.Source.X, p.Source.Y, p.Source.Width, p.Source.Height);
+                        node.Visible = true;
+                    }
+                    ready = true;
                 }
-                ready = true;
             }
         }
         if (!ready)
         {
             foreach (UiNode node in _frameNodes) node.Visible = false;
-            // Make the host resolve FrameAsset: a visible Image node must name it
-            // before UiBridge reports Ready. The first frame node shows the raw
-            // picture (no SourceRect) until Ready, then the eight slices take over.
+            // Make the host resolve the next candidate: a visible Image node
+            // must name it before UiBridge reports status. Show the raw picture
+            // (no SourceRect) until Ready, then the slices take over. Probe the
+            // primary while it is Pending; after a terminal non-Ready answer,
+            // probe the fallback so its status becomes known as well.
             if (_frameRequested && _frameNodes.Length > 0)
             {
-                _frameNodes[0].Image = _frameImage;
-                _frameNodes[0].SourceRect = null;
-                _frameNodes[0].Rect = Rect(layout.Total);
-                _frameNodes[0].Visible = true;
+                UiImage probe = UiImage.None;
+                bool primaryInfo = TryFrameInfo(ui, _frameImage, out UiImageInfo primary);
+                if (!primaryInfo || IsPendingStatus(primary.Status))
+                {
+                    probe = _frameImage;
+                }
+                else if (_frameFallbackRequested)
+                {
+                    probe = _fallbackFrameImage;
+                }
+                if (!probe.IsNone)
+                {
+                    _frameNodes[0].Image = probe;
+                    _frameNodes[0].SourceRect = null;
+                    _frameNodes[0].Rect = Rect(layout.Total);
+                    _frameNodes[0].Visible = true;
+                }
             }
         }
     }

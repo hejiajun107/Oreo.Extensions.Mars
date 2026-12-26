@@ -343,6 +343,7 @@ internal static class Program
                 (d with { BottomMargin = -1 }, "BottomMargin"),
                 (d with { BottomMargin = 4097 }, "BottomMargin"),
                 (d with { FrameAsset = null! }, "FrameAsset"),
+        (d with { FallbackFrameAsset = null! }, "FallbackFrameAsset"),
                 (d with { MissingCameoAsset = null! }, "MissingCameoAsset"),
             };
             foreach (var (settings, fragment) in cases)
@@ -350,7 +351,7 @@ internal static class Program
                 Eq(settings.Validate(out string? error), false, fragment);
                 True(error != null && error.Contains(fragment), $"error should mention {fragment}: {error}");
             }
-            Eq((d with { FrameAsset = string.Empty, MissingCameoAsset = string.Empty }).Validate(out _), true);
+            Eq((d with { FrameAsset = string.Empty, FallbackFrameAsset = string.Empty, MissingCameoAsset = string.Empty }).Validate(out _), true);
             Eq((d with { Columns = 9, Rows = 1 }).Validate(out _), true);
         });
 
@@ -888,32 +889,80 @@ internal static class Program
 
     private static void CheckNineSlice()
     {
-        Check("nineslice: 24x24 default border 8 into 200x164 yields 8 non-overlapping parts, no centre", () =>
+        Check("nineslice: 24x24 border 8 into 200x164 tiles edges 1:1, keeps corners, no centre", () =>
         {
             var dest = new UiPixelRect(100, 1276, 200, 164);
             var parts = NineSliceGeometry.Compute(dest, 24, 24, 8);
-            Eq(parts.Count, 8);
-            foreach (NineSlicePart p in Enum.GetValues<NineSlicePart>())
-                True(parts.Any(x => x.Part == p), "missing " + p);
+            // source middle span is 8; destination middle is 184 -> 23 tiles each side.
+            var top = parts.Where(x => x.Part == NineSlicePart.Top).ToArray();
+            Eq(top.Length, 23);
+            for (int i = 0; i < top.Length; i++)
+            {
+                Eq(top[i].Source, new UiPixelRect(8, 0, 8, 8));
+                Eq(top[i].Destination, new UiPixelRect(108 + i * 8, 1276, 8, 8));
+            }
+            Eq(top[^1].Destination.X + top[^1].Destination.Width, 292);
+            foreach (NineSlicePart corner in new[] { NineSlicePart.TopLeft, NineSlicePart.TopRight, NineSlicePart.BottomLeft, NineSlicePart.BottomRight })
+            {
+                NineSlicePlacement c = parts.First(x => x.Part == corner);
+                Eq(c.Source.Width, 8); Eq(c.Source.Height, 8); Eq(c.Destination.Width, 8); Eq(c.Destination.Height, 8);
+            }
             Eq(parts.First(x => x.Part == NineSlicePart.TopLeft).Source, new UiPixelRect(0, 0, 8, 8));
             Eq(parts.First(x => x.Part == NineSlicePart.TopLeft).Destination, new UiPixelRect(100, 1276, 8, 8));
-            Eq(parts.First(x => x.Part == NineSlicePart.Top).Source, new UiPixelRect(8, 0, 8, 8));
-            Eq(parts.First(x => x.Part == NineSlicePart.Top).Destination, new UiPixelRect(108, 1276, 184, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.TopRight).Source, new UiPixelRect(16, 0, 8, 8));
             Eq(parts.First(x => x.Part == NineSlicePart.TopRight).Destination, new UiPixelRect(292, 1276, 8, 8));
-            Eq(parts.First(x => x.Part == NineSlicePart.Left).Destination, new UiPixelRect(100, 1284, 8, 148));
-            Eq(parts.First(x => x.Part == NineSlicePart.Right).Destination, new UiPixelRect(292, 1284, 8, 148));
-            Eq(parts.First(x => x.Part == NineSlicePart.BottomLeft).Destination, new UiPixelRect(100, 1432, 8, 8));
+            var left = parts.Where(x => x.Part == NineSlicePart.Left).ToArray();
+            Eq(left.Length, 19); // 148 / 8 = 18.5 -> 19 tiles, last clipped to 4
+            Eq(left[^1].Source, new UiPixelRect(0, 8, 8, 4));
+            Eq(left[^1].Destination, new UiPixelRect(100, 1284 + 18 * 8, 8, 4));
+            var right = parts.Where(x => x.Part == NineSlicePart.Right).ToArray();
+            Eq(right.Length, 19);
+            Eq(right[0].Source, new UiPixelRect(16, 8, 8, 8));
+            Eq(right[0].Destination, new UiPixelRect(292, 1284, 8, 8));
             Eq(parts.First(x => x.Part == NineSlicePart.Bottom).Source, new UiPixelRect(8, 16, 8, 8));
-            Eq(parts.First(x => x.Part == NineSlicePart.Bottom).Destination, new UiPixelRect(108, 1432, 184, 8));
+            Eq(parts.First(x => x.Part == NineSlicePart.BottomLeft).Destination, new UiPixelRect(100, 1432, 8, 8));
             Eq(parts.First(x => x.Part == NineSlicePart.BottomRight).Destination, new UiPixelRect(292, 1432, 8, 8));
-            // Sum of part areas = 200*164 - centre 184*148.
+            // No centre: every destination lies outside the interior rectangle.
+            True(parts.All(x => x.Destination.X < 100 + 8 || x.Destination.X + x.Destination.Width > 292
+                || x.Destination.Y < 1276 + 8 || x.Destination.Y + x.Destination.Height > 1432));
+            // Tiles must not overlap and cover exactly the border band.
             int area = parts.Sum(x => x.Destination.Width * x.Destination.Height);
             Eq(area, 200 * 164 - 184 * 148);
             True(parts.All(x => x.Source.X >= 0 && x.Source.Y >= 0 && x.Source.X + x.Source.Width <= 24 && x.Source.Y + x.Source.Height <= 24));
             True(parts.All(x => x.Destination.X >= 100 && x.Destination.Y >= 1276 && x.Destination.X + x.Destination.Width <= 300 && x.Destination.Y + x.Destination.Height <= 1440));
         });
 
-        Check("nineslice: degenerate inputs yield empty; border clamps to image/destination half", () =>
+        Check("nineslice: real uiext.pcx 472x448 border 8 into 200x164 crops edge middles 1:1 (no stretch)", () =>
+        {
+            var dest = new UiPixelRect(0, 1276, 200, 164);
+            var parts = NineSliceGeometry.Compute(dest, 472, 448, 8);
+            Eq(parts.Count, 8);
+            foreach (NineSlicePart p in Enum.GetValues<NineSlicePart>())
+                True(parts.Any(x => x.Part == p), "missing " + p);
+            // Top: source middle 456 wide, destination middle 184 -> centred crop starts at 8+(456-184)/2 = 144.
+            var top = parts.Single(x => x.Part == NineSlicePart.Top);
+            Eq(top.Source, new UiPixelRect(144, 0, 184, 8));
+            Eq(top.Destination, new UiPixelRect(8, 1276, 184, 8));
+            // Bottom similarly at source rows 440..448.
+            Eq(parts.Single(x => x.Part == NineSlicePart.Bottom).Source, new UiPixelRect(144, 440, 184, 8));
+            // Left: source middle 432 tall, destination middle 148 -> y=8+(432-148)/2=150.
+            Eq(parts.Single(x => x.Part == NineSlicePart.Left).Source, new UiPixelRect(0, 150, 8, 148));
+            Eq(parts.Single(x => x.Part == NineSlicePart.Right).Source, new UiPixelRect(464, 150, 8, 148));
+            Eq(parts.Single(x => x.Part == NineSlicePart.TopLeft).Source, new UiPixelRect(0, 0, 8, 8));
+            Eq(parts.Single(x => x.Part == NineSlicePart.TopRight).Source, new UiPixelRect(464, 0, 8, 8));
+            Eq(parts.Single(x => x.Part == NineSlicePart.BottomLeft).Source, new UiPixelRect(0, 440, 8, 8));
+            Eq(parts.Single(x => x.Part == NineSlicePart.BottomRight).Source, new UiPixelRect(464, 440, 8, 8));
+            int area = parts.Sum(x => x.Destination.Width * x.Destination.Height);
+            Eq(area, 200 * 164 - 184 * 148);
+            // Every edge sample must be 1:1 in both directions for the real asset (no scaling).
+            foreach (NineSlicePlacement p in parts)
+            {
+                Eq(p.Source.Width, p.Destination.Width);
+                Eq(p.Source.Height, p.Destination.Height);
+            }
+        });
+
+        Check("nineslice: degenerate inputs yield empty; border clamps to image/destination half; tiling bounded", () =>
         {
             var d = new UiPixelRect(0, 0, 200, 164);
             Eq(NineSliceGeometry.Compute(d, 24, 24, 0).Count, 0);
@@ -923,6 +972,10 @@ internal static class Program
             var small = NineSliceGeometry.Compute(new UiPixelRect(0, 0, 10, 10), 24, 24, 8);
             True(small.Count > 0);
             Eq(small.First(x => x.Part == NineSlicePart.TopLeft).Destination.Width, 5);
+            // A tiny source edge must not explode into unbounded nodes: capped to the stretched fallback.
+            var tiny = NineSliceGeometry.Compute(new UiPixelRect(0, 0, 2048, 2048), 16, 16, 1);
+            True(tiny.Count <= 4 + 4 * NineSliceGeometry.MaxTilesPerEdge,
+                "tile count must stay within the bounded node pool, got " + tiny.Count);
         });
     }
 
@@ -973,7 +1026,7 @@ internal static class Program
             {
                 "[Mars.UI.UnitFilterBar]",
                 "Enabled=no", "Columns=2", "Rows=4", "CellWidth=80", "CellHeight=52", "CellGap=3",
-                "BorderWidth=4", "FrameAsset=custom.pcx", "LeftOffset=12", "BottomMargin=16",
+                "BorderWidth=4", "FrameAsset=custom.pcx", "FallbackFrameAsset=fallback.pcx", "LeftOffset=12", "BottomMargin=16",
                 "ShowEmptySlots=no", "HideInsignificant=no", "HideDontScore=no",
                 "BackgroundColor=1, 2, 3", "HighlightColor=250,240,10", "HighlightSelectedGroups=false",
                 "MissingCameoAsset=other.pcx",
@@ -982,7 +1035,7 @@ internal static class Program
             var expected = new UnitFilterBarSettings
             {
                 Enabled = false, Columns = 2, Rows = 4, CellWidth = 80, CellHeight = 52, CellGap = 3,
-                BorderWidth = 4, FrameAsset = "custom.pcx", LeftOffset = 12, BottomMargin = 16,
+                BorderWidth = 4, FrameAsset = "custom.pcx", FallbackFrameAsset = "fallback.pcx", LeftOffset = 12, BottomMargin = 16,
                 ShowEmptySlots = false, HideInsignificant = false, HideDontScore = false,
                 BackgroundColor = new UiRgbColor(1, 2, 3), HighlightColor = new UiRgbColor(250, 240, 10),
                 HighlightSelectedGroups = false, MissingCameoAsset = "other.pcx",
@@ -1054,9 +1107,10 @@ internal static class Program
 
         Check("config: explicit empty strings differ from missing keys", () =>
         {
-            var empty = MarsIniDocument.Parse("[Mars.UI.UnitFilterBar]\nFrameAsset=\nMissingCameoAsset=   \n");
+            var empty = MarsIniDocument.Parse("[Mars.UI.UnitFilterBar]\nFrameAsset=\nFallbackFrameAsset=\nMissingCameoAsset=   \n");
             var loaded = UiSettingsLoader.LoadUnitFilterBar(empty);
             Eq(loaded.FrameAsset, string.Empty);
+            Eq(loaded.FallbackFrameAsset, string.Empty);
             Eq(loaded.MissingCameoAsset, string.Empty);
             Eq(loaded.Validate(out _), true);
             var missing = MarsIniDocument.Parse("[Mars.UI.UnitFilterBar]\nColumns=3\n");

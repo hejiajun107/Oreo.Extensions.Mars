@@ -17,6 +17,8 @@ public sealed record UnitFilterBarSettings
     public int CellGap { get; init; } = 2;
     public int BorderWidth { get; init; } = 8;
     public string FrameAsset { get; init; } = "uiext.pcx";
+    /// <summary>FrameAsset 尚未就绪（缺失/解码失败/不受支持）时的 Mars 自有 GPL 回退边框；空串=不回退。</summary>
+    public string FallbackFrameAsset { get; init; } = "mars_frame.pcx";
     public int LeftOffset { get; init; } = 0;
     public int BottomMargin { get; init; } = 0;
     public bool ShowEmptySlots { get; init; } = true;
@@ -39,6 +41,7 @@ public sealed record UnitFilterBarSettings
         if (CellGap < 0 || CellGap > 64) { error = "CellGap must be in 0..64"; return false; }
         if (BorderWidth < 0 || BorderWidth > 64) { error = "BorderWidth must be in 0..64"; return false; }
         if (FrameAsset is null) { error = "FrameAsset must not be null (use empty string to disable the frame)"; return false; }
+        if (FallbackFrameAsset is null) { error = "FallbackFrameAsset must not be null (use empty string to disable the fallback)"; return false; }
         if (LeftOffset < -4096 || LeftOffset > 4096) { error = "LeftOffset must be in -4096..4096"; return false; }
         if (BottomMargin < 0 || BottomMargin > 4096) { error = "BottomMargin must be in 0..4096"; return false; }
         if (MissingCameoAsset is null) { error = "MissingCameoAsset must not be null (use empty string to skip Mars placeholder)"; return false; }
