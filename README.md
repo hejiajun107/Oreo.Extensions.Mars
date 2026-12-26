@@ -103,11 +103,11 @@ catch (MarsConfigException ex)
 |---|---|---|---|---|
 | 单位选择栏（3×3 单位分组过滤面板） | 行为复刻，参考 `UnitFilterPanel` / `UnitFilterButton` / `UnitGroup` | `UI` | **已接线，部分验证**：真实组件已登记；NativeAOT 真实静音客户端验证配置/选择、cameo+高亮像素；**真实鼠标点击格走 C3 Remove 已在可见窗口实测**（`kind=click slot=1 group=BFRT ... Accepted`）；**真实零售 `uiext.pcx` 472×448 已加载并绘制，1:1 中点裁剪九宫格四角+四边逐像素一致（§10）**；缺省时回退 Mars 自有 `mars_frame.pcx`；默认 `BottomMargin=56` 让出底部命令栏；详见说明书 §6、§10 | [ui-unit-filter-bar.md](docs/features/ui-unit-filter-bar.md) |
 | SelectionHighlight（柔和的选中脉冲高亮） | 行为复刻，参考 `GeneralHooks/SelectionHighlight.cs` | `UI` | **已接线，部分验证**：真实组件 `mars.ui.selection_highlight@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest 并经 `MarsFeatureIniSource`/`MarsFeatureConfigCache<T>` 严格读配置；NativeAOT 真实静音客户端已验证默认脉冲/回读/取消清除/禁用与非法配置不生效/PPM 像素提亮，CoreCLR 产品包可加载/读配置；受 C5 仅加性亮度（参考日光 1000）、无独立建筑动画目标（`ApplyToBuildingAnims=false` 保守排除整个建筑类别）、激活态抑制/飞机建筑/CoreCLR 完整脉冲未真实验证等限制，**非完整验收**（详见说明书 §7–§9） | [ui-selection-highlight.md](docs/features/ui-selection-highlight.md) |
-| 批量上车（长按进入载具后拖圆自动分配） | 新功能，非迁移 | `UI` | **已接线，部分验证（实际登车已观测）**：真实手势捕获/共享圆形预览/C7 容量/Planner/C8 `EnterTarget` Executed → `actorInside=true cargoCount=1 roster=364`（单机 E1→FV）；**2026-12-27：长按拖动改为以长按点为圆心的圆形范围预览（圆盘+圆环）与圆形意图，静音逐像素验证了圆**；仍有限：候选载具仍取释放时选中快照（SDK 无相机/屏幕投影查询，圆几何仅用于手势/预览/意图）、非仅载具意图、多车/联机未验；详见说明书 §7、§7.2、§7.3 | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
+| 批量上车（长按进入载具后拖圆自动分配） | 新功能，非迁移 | `UI` | **已接线，单机 NativeAOT 闭环已验（圆命中未选中的载具→实际登车）**：真实手势捕获/共享圆形预览/C9 `LocalScreenPick` 按圆筛选候选/C7 容量/Planner/C8 `EnterTarget` Executed → `actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`（只选 E1×2、**未选 FV**，圆命中 FV 359，frame 136）；**2026-12-27：长按拖动改为以长按点为圆心的圆形范围预览（圆盘+圆环）与圆形意图，静音逐像素验证了圆，C9 闭环真机验证**；仍有限：通用长按拖圆触发（非仅载具意图）、旧宿主/无快照时退回选中快照、多车/多类型/联机未验；详见说明书 §7.2–§7.4 | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
 
-INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理节名见上；键的缺省、空值、合法范围、非法值禁用语义以各说明书和 `UiSettingsLoader` 为准。纯加载器 `MarsIniDocument` 仍是模板/工具/无 SDK 检查用的纯文本解析器，不是引擎最终配置源；运行时来源是 `MarsFeatureIniSource`。C1–C8 的 SDK 原语清单与 Mars 接线边界见 [`docs/sdk-capabilities.md`](docs/sdk-capabilities.md)。
+INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理节名见上；键的缺省、空值、合法范围、非法值禁用语义以各说明书和 `UiSettingsLoader` 为准。纯加载器 `MarsIniDocument` 仍是模板/工具/无 SDK 检查用的纯文本解析器，不是引擎最终配置源；运行时来源是 `MarsFeatureIniSource`。C1–C9 的 SDK 原语清单与 Mars 接线边界见 [`docs/sdk-capabilities.md`](docs/sdk-capabilities.md)。
 
-> **能力口径（2026-12-26 更新）：** SDK 本地 preview.3 包已提供 C1–C8 通用原语：功能级最终 INI（C1）、通用本地选择只读/变更（C2/C3）、`UiImage` 本地素材句柄与通用图像绘制（C4）、`LocalPresentation` 本地逐对象呈现贡献（C5）、`LocalGestures` 原始指针手势（C6）、乘客/容量/可接纳只读关系与类型元数据（C7）、`PlayerCommands` 通用玩家命令通道（C8）。Mars 只把 C1 接到配置适配/缓存层；Cameo 优先级与九宫格、高亮曲线/tracker、长按拖框/分配仍是 Mars 自己的逻辑，其余功能是否/如何消费这些原语由各功能实现与证据决定。
+> **能力口径（2026-12-26 更新）：** SDK 本地 preview.3 包已提供 C1–C9 通用原语：功能级最终 INI（C1）、通用本地选择只读/变更（C2/C3）、`UiImage` 本地素材句柄与通用图像绘制（C4）、`LocalPresentation` 本地逐对象呈现贡献（C5）、`LocalGestures` 原始指针手势（C6）、乘客/容量/可接纳只读关系与类型元数据（C7）、`PlayerCommands` 通用玩家命令通道（C8）、**`LocalScreenPick` 只读本地屏幕候选快照（C9，ABI 1.0 `@248`，capability bit 6）**。Mars 只把 C1 接到配置适配/缓存层；Cameo 优先级与九宫格、高亮曲线/tracker、长按拖框/分配仍是 Mars 自己的逻辑，其余功能是否/如何消费这些原语由各功能实现与证据决定。
 
 ### 当前已实现并验证的内核、配置基础与 SelectionHighlight 组件
 
@@ -127,6 +127,12 @@ dotnet run --project tests\UI.CoreChecks\UI.CoreChecks.csproj -c Release --nolog
 ```
 
 2026-12-27 实测：`mars ui core checks: 75 passed, 0 failed`（exit 0；新增 `UiPixelCircle` 圆心/半径/边界/外接正方与圆形手势/会话断言；真实 472×448 `uiext.pcx` 九宫格中点裁剪 1:1 与平铺上限检查保留）。其中 cameo 解析 7 组、会话 7 组、presenter 4 组、INI 驱动纯内核的 3 组契约场景均在列：自定义高亮 INI → tracker/Core 曲线；自定义选择栏 INI → 布局/容量/presenter/过滤；自定义批量上车 INI → 长按会话产出范围与冻结单位 → `FillFirst` 分配计划。模板检查已改为验证物理节 `[Oreo.Extensions.Mars.UI.*]` 并把节头映射回逻辑名喂给无 SDK 加载器。纯检查只证明规则/状态机/严格解析/内存契约，不证明真实 harness 中引擎读取到这些值、真实素材探测/绘制、像素、输入或联机权威执行；`CommitIntent`/分配计划只是意图，不会发送到游戏。SelectionHighlight 的真实组件接线与真实静音客户端部分验证由并行功能任务另行提供证据；其余 `UnitFilterBar`/`BatchBoarding` 仍只有纯内核/加载器。
+
+### C9 `LocalScreenPick` 闭环（2026-12-27）
+
+- **能力**：只读快照给出当前本地活跃战场中可被战术框选候选的对象稳定 ID、帧像素绘制锚点 `(round((painted_anchor 或 pose.screen - visual_lift - round(camera)) * zoom))` 和是否本方可命令（`Owned`）；按框选同一套可选中资格与绘制顺序，上限 2048，字段 `Revision/Epoch/Count/Flags(Active|Truncated)`。`ExtensionContext.LocalScreenPick.TryGetSnapshot(out LocalScreenPickSnapshot)` 有 guard：非空 host、`StructSize>=256`、ABI major 1、capability bit 6、非空 `LocalScreenPick` 回调。
+- **落点**：引擎 `I:\vera\Oreo`（新 util `ext_local_screen_pick.rs` + app `local_screen_pick.rs` + `ext_native.rs` host callback/注册/teardown + ABI 生成）；SDK `I:\vera\extensions\src\Oreo.Extensions.Sdk\LocalScreenPick.cs` + 34 项自检 `LocalScreenPickTests`；Mars `UI/Features/BatchBoardingComponent.cs` 用 `UiPixelCircle.Contains` 筛 `Entries`（`OwnCarriersOnly` 还要求 `Owned`），随后照旧 C7/Planner/C8。旧宿主/不可用快照退回原选中快照。
+- **证据**：`run-c9-final-closedloop-20261227-050333`（NativeAOT 静音，只选 E1 364/365，FV 359 未被选中）：`screen-pick ... hits=2 entries=365@1200,242,own;359@1260,272,own` → `resolve rangeIds=365,359 source=circle ... fallback=false` → `plan carriers=1 assignments=1` → `submit actor=364 carrier=359 accepted=true` → `Executed` → `enter-readback frame=136 actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`。负例 `run-c9-smallcircle-negative-20261227-050008`：圆只命中 E1 365，FV 在外，`plan carriers=0 assignments=0`，零 submit。SDK `LocalScreenPickTests` 34/34；`PlayerCommandTests` 105、`LocalGestureTests` 237、`LocalPresentationTests` 123、`LocalSelectionTests` 67、`FeatureConfigEpochTests` 53 全过；Mars UI.CoreChecks 75、IntegrationChecks 14、SelectionHighlightChecks 42 全过。CoreCLR 仅重建未测交互（以 NativeAOT 为主）。
 
 ## 外部依赖：只有 NuGet 包
 

@@ -13,10 +13,10 @@ namespace Oreo.Extensions.Mars.UI.Features;
 /// <summary>
 /// Mars 批量上车真实组件的首个可运行切片。
 /// C1 严格读取 [Oreo.Extensions.Mars.UI.BatchBoarding]；C6 观察通用左键手势：已有本地选中单位时按住超过阈值并拖出死区，
-/// 冻结阈值时的单位快照并显示本地矩形预览；释放后利用原版本地编队选择（观察模式，不捕获/不吞输入）得到的 C2 快照作为
-/// 屏幕范围候选来源，读取 C7 的真实货舱容量/类别/CanEnterTransport，交给 Mars 确定性 Planner；再通过 C8 EnterTarget
-/// 提交权威玩家命令并轮询终态，同时恢复原选中单位。短按/普通点击不消费、不改命令。
-/// 当前边界：没有光标“进入载具”意图 API，因此触发是通用长按拖框而不是仅限悬停载具；候选来自原版范围选择的本方可选对象。
+/// 冻结阈值时的单位快照并显示本地圆形预览；释放后以 C9 LocalScreenPick 的只读屏幕快照（真实投影的屏幕坐标）按圆几何筛选候选载具，
+/// 再读取 C7 的真实货舱容量/类别/CanEnterTransport，交给 Mars 确定性 Planner；通过 C8 EnterTarget 提交权威玩家命令并轮询终态，
+/// 同时恢复原选中单位。短按/普通点击不消费、不改命令。
+/// 当前边界：没有光标“进入载具”意图 API，因此触发是通用长按拖圆而不是仅限悬停载具；老宿主/快照不可用时退回原版选中快照。
 /// </summary>
 [OreoExtension(Id = UiModule.BatchBoardingComponentId, Version = UiModule.BatchBoardingComponentVersion, Schema = UiModule.BatchBoardingComponentSchema)]
 [OreoHookBinding(OreoAbi.HookFrameEnd, OreoAbi.HookScenarioStart, OreoAbi.HookScenarioEnd)]
@@ -508,32 +508,98 @@ public partial class BatchBoardingComponent : OreoExtensionBase
     {
         PendingBoarding pending = _pending!;
         if (frame <= pending.UpFrame) return;
-        if (!ctx.Selection.IsAvailable || !ctx.Selection.TryGetSnapshot(out LocalSelectionSnapshot snapshot))
-        {
-            if (frame >= pending.UpFrame + 8) _pending = null;
-            return;
-        }
-        bool freshEnough = snapshot.Revision != pending.BaselineRevision && snapshot.IsCommitted;
-        bool fallback = frame >= pending.UpFrame + 2;
-        bool timeout = frame >= pending.UpFrame + 8;
-        if (!(freshEnough || fallback || timeout)) return;
-        _pending = null;
-        ulong[] rangeIds = snapshot.ToArray();
-        Emit("kind=resolve frame=" + F(frame) + " rangeIds=" + Ids(rangeIds) + " circle=" + Circle(pending.Intent.ScreenCircle) +
-            " revision=" + U(snapshot.Revision) + " phase=" + snapshot.Phase + " fresh=" + B(freshEnough) + " fallback=" + B(!freshEnough));
 
-        ulong[] frozen = pending.Intent.FrozenUnitHandles.ToArray();
+        // Preferred path (C9): the engine-published, read-only local screen-pick
+        // snapshot. It lists the local battlefield's drawn selection candidates
+        // with their frame-pixel anchors in the same coordinate space as
+        // LocalGestureEvent.X/Y. The release circle decides which carriers are
+        // inside; capacity, category and CanEnterTransport checks follow below.
+        bool screenPickHost = false;
+        bool screenPickRead = false;
+        LocalScreenPickSnapshot screen = LocalScreenPickSnapshot.Empty;
         try
         {
-            LocalSelectionReceipt restore = ctx.Selection.Replace(frozen);
-            Emit("kind=restore-selection frame=" + F(frame) + " count=" + F(frozen.Length) + " status=" + restore.Status +
-                " reason=" + restore.Reason + " sequence=" + U(restore.Sequence));
+            ExtensionLocalScreenPick pick = ctx.LocalScreenPick;
+            screenPickHost = pick.IsAvailable;
+            if (screenPickHost)
+            {
+                screenPickRead = pick.TryGetSnapshot(out screen);
+                if (!screenPickRead)
+                {
+                    EmitErrorOnce("screen-pick-read:" + pick.LastStatus, "kind=error op=read-screen-pick frame=" + F(frame) +
+                        " status=" + pick.LastStatus);
+                }
+            }
         }
         catch (Exception ex)
         {
-            Emit("kind=restore-selection-error frame=" + F(frame) + " detail=" + Clean(ex.GetType().Name + ":" + ex.Message));
+            screenPickHost = false;
+            EmitErrorOnce("screen-pick:" + ex.GetType().Name + ":" + ex.Message, "kind=error op=screen-pick frame=" + F(frame) +
+                " detail=" + Clean(ex.GetType().Name + ":" + ex.Message));
+        }
+        bool useScreenPick = screenPickHost && screenPickRead && screen.Active;
+
+        LocalSelectionSnapshot snapshot = LocalSelectionSnapshot.Empty;
+        bool selectionAvailable = false;
+        try
+        {
+            ExtensionLocalSelection selection = ctx.Selection;
+            selectionAvailable = selection.IsAvailable && selection.TryGetSnapshot(out snapshot);
+        }
+        catch
+        {
+            selectionAvailable = false;
         }
 
+        if (!useScreenPick)
+        {
+            // Legacy host or inactive screen snapshot: keep the original
+            // selection-snapshot fallback so older hosts stay functional.
+            if (!selectionAvailable)
+            {
+                if (frame >= pending.UpFrame + 8) _pending = null;
+                return;
+            }
+            bool freshEnoughLegacy = snapshot.Revision != pending.BaselineRevision && snapshot.IsCommitted;
+            bool fallbackLegacy = frame >= pending.UpFrame + 2;
+            bool timeoutLegacy = frame >= pending.UpFrame + 8;
+            if (!(freshEnoughLegacy || fallbackLegacy || timeoutLegacy)) return;
+        }
+        _pending = null;
+
+        BoardingCommitIntent intent = pending.Intent;
+        UiPixelCircle releaseCircle = intent.ScreenCircle;
+        var hits = new List<LocalScreenPickEntry>();
+        ulong[] rangeIds;
+        string resolutionSource;
+        if (useScreenPick)
+        {
+            foreach (LocalScreenPickEntry entry in screen.Entries)
+            {
+                if (!releaseCircle.Contains(entry.ScreenX, entry.ScreenY)) continue;
+                if (settings.OwnCarriersOnly && !entry.Owned) continue;
+                hits.Add(entry);
+            }
+            rangeIds = hits.Select(entry => entry.Subject).ToArray();
+            resolutionSource = "circle";
+            string hitSummary = hits.Count == 0 ? "-" : string.Join(";", hits.Select(entry =>
+                U(entry.Subject) + "@" + F(entry.ScreenX) + "," + F(entry.ScreenY) + "," + (entry.Owned ? "own" : "other")));
+            Emit("kind=screen-pick frame=" + F(frame) + " active=true count=" + F(screen.Count) +
+                " truncated=" + B(screen.IsTruncated) + " revision=" + U(screen.Revision) + " epoch=" + U(screen.Epoch) +
+                " circle=" + Circle(releaseCircle) + " hits=" + F(hits.Count) + " entries=" + hitSummary);
+        }
+        else
+        {
+            // Unavailable/inactive C9: preserve the old candidate source.
+            rangeIds = snapshot.ToArray();
+            resolutionSource = "selection-fallback";
+        }
+        bool freshEnough = selectionAvailable && snapshot.Revision != pending.BaselineRevision && snapshot.IsCommitted;
+        Emit("kind=resolve frame=" + F(frame) + " rangeIds=" + Ids(rangeIds) + " circle=" + Circle(releaseCircle) +
+            " source=" + resolutionSource + " screenHost=" + B(screenPickHost) + " screenRead=" + B(screenPickRead) +
+            " screenActive=" + B(screen.Active) + " screenRevision=" + U(screen.Revision) + " screenEpoch=" + U(screen.Epoch) +
+            " screenCount=" + F(screen.Count) + " revision=" + U(snapshot.Revision) + " phase=" + snapshot.Phase +
+            " fresh=" + B(freshEnough) + " fallback=" + B(!useScreenPick));
         var slots = new List<BoardingCarrierSlot>();
         var carrierKinds = new Dictionary<ulong, string>();
         foreach (ulong id in rangeIds)

@@ -14,6 +14,8 @@ param(
     [ValidateSet('native','coreclr')][string]$Backend = 'native',
     [string]$BridgeDll = '',
     [switch]$GestureLongOnly,
+    [int]$GestureOriginX = 200,
+    [int]$GestureOriginY = 180,
     [string]$AssetDir = ''
 )
 # Muted hidden real-client probe for Mars. It loads the unmodified NativeAOT Mars
@@ -49,7 +51,7 @@ if (-not [string]::IsNullOrEmpty($AppendMapIni)) {
 New-Item -ItemType Directory -Force -Path (Join-Path $run 'logs') | Out-Null
 $captureDir = Join-Path $run 'capture'
 if (-not [string]::IsNullOrEmpty($CaptureFrames)) { New-Item -ItemType Directory -Force -Path $captureDir | Out-Null }
-$names = @('OREO_NATIVE_EXTENSIONS','OREO_NATIVE_EXTENSIONS_MANIFEST','OREO_NATIVE_EXTENSIONS_MODS_DIR','OREO_EXT_BACKEND','OREO_CORECLR_PACK','OREO_CORECLR_RUNTIMECONFIG','OREO_HOSTFXR','OREO_D21_BYPASS','OREO_UI_GRANT_RAPID','VERA20K_SEL_HL_DRIVER_IDS','VERA20K_SEL_HL_DRIVER_SELECT_FRAME','VERA20K_SEL_HL_DRIVER_CLEAR_FRAME','VERA20K_UI_CAPTURE_DIR','VERA20K_UI_CAPTURE_FRAMES','VERA20K_SPAWN_HIDDEN_WINDOW','VERA20K_SPAWN_LEAVE_AT_FRAME','VERA20K_GESTURE_PROBE_START_FRAME')
+$names = @('OREO_NATIVE_EXTENSIONS','OREO_NATIVE_EXTENSIONS_MANIFEST','OREO_NATIVE_EXTENSIONS_MODS_DIR','OREO_EXT_BACKEND','OREO_CORECLR_PACK','OREO_CORECLR_RUNTIMECONFIG','OREO_HOSTFXR','OREO_D21_BYPASS','OREO_UI_GRANT_RAPID','VERA20K_SEL_HL_DRIVER_IDS','VERA20K_SEL_HL_DRIVER_SELECT_FRAME','VERA20K_SEL_HL_DRIVER_CLEAR_FRAME','VERA20K_UI_CAPTURE_DIR','VERA20K_UI_CAPTURE_FRAMES','VERA20K_SPAWN_HIDDEN_WINDOW','VERA20K_SPAWN_LEAVE_AT_FRAME','VERA20K_GESTURE_PROBE_START_FRAME','VERA20K_GESTURE_PROBE_ORIGIN_X','VERA20K_GESTURE_PROBE_ORIGIN_Y')
 foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
 $coreClrPack = Join-Path $mars 'Pack.Mars.CoreClr\bin\Release\net10.0\OreoPack.Mars.CoreClr.dll'
 $runtimeConfig = Join-Path $mars 'Pack.Mars.CoreClr\bin\Release\net10.0\OreoPack.Mars.CoreClr.runtimeconfig.json'
@@ -71,6 +73,10 @@ if ($Backend -eq 'coreclr') {
 [Environment]::SetEnvironmentVariable('VERA20K_SEL_HL_DRIVER_CLEAR_FRAME', "$ClearFrame", 'Process')
 if ($GestureProbeStartFrame -ge 0) {
     [Environment]::SetEnvironmentVariable('VERA20K_GESTURE_PROBE_START_FRAME', "$GestureProbeStartFrame", 'Process')
+}
+if ($GestureProbeStartFrame -ge 0 -and ($GestureOriginX -ne 200 -or $GestureOriginY -ne 180)) {
+    [Environment]::SetEnvironmentVariable('VERA20K_GESTURE_PROBE_ORIGIN_X', "$GestureOriginX", 'Process')
+    [Environment]::SetEnvironmentVariable('VERA20K_GESTURE_PROBE_ORIGIN_Y', "$GestureOriginY", 'Process')
 }
 if ($GestureLongOnly) {
     $names += 'VERA20K_GESTURE_PROBE_LONG_ONLY'

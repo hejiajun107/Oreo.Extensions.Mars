@@ -1,7 +1,7 @@
 # Oreo C# 扩展层通用能力与 Mars 接线状态
 
-> 更新：2026-12-26（Asia/Shanghai）。取代 2026-12-23「C1–C8 尚未提供」的旧口径。
-> 现行口径：**SDK 侧 C1–C8 通用托管原语已存在于当前源码打出的本地 `0.1.0-preview.3` 包中；Mars 侧只完成了 C1 配置适配层等基础接线，其余功能内部仍在接线/验证，不是可用功能。** 包尚未发布到公共 NuGet。
+> 更新：2026-12-27（Asia/Shanghai）。取代 2026-12-23「C1–C8 尚未提供」的旧口径。
+> 现行口径：**SDK 侧 C1–C9 通用托管原语已存在于当前源码打出的本地 `0.1.0-preview.3` 包中（C9 `LocalScreenPick` 为 2026-12-27 追加）；Mars 侧 UnitFilterBar/SelectionHighlight/BatchBoarding 均已接线并取得单机 NativeAOT 部分/闭环验证（见各自说明书与 release/status.md）。** 包尚未发布到公共 NuGet。
 
 ## 1. 结论
 
@@ -9,7 +9,7 @@
 - **Mars 基础集成（本次已完成并检查）**：`UI/Config/MarsFeatureIniSource.cs` 与 `UI/Config/MarsFeatureConfigCache.cs` 把 C1 的 `ExtensionContext.TryReadFeatureIni`（最终合并 rules 的 category-4 功能节）与 `OreoFeatureConfigEpoch` 接入三个既有纯加载器。`tests/UI.IntegrationChecks` 14/14 通过（进程内假 `OreoHostApi`，无游戏宿主）；`tests/UI.CoreChecks` 71/71 通过（刻意不引用 SDK）。
 - **Mars 运行时**：SelectionHighlight 已由并行功能变更交付真实组件 `mars.ui.selection_highlight@1.0.0#1`（NativeAOT/CoreCLR manifest 均登记），实际消费 C1 配置、C2 本地选中只读与 C5 本地呈现贡献，状态为「已接线，部分验证」（NativeAOT 真实静音客户端曲线/回读/取消清除/禁用与非法配置不生效/PPM 像素提亮，CoreCLR 产品包可加载/读配置；带 C5 能力限制，非完整验收，详见其说明书与 [release/status.md](release/status.md)）。C3、C4、C6、C7、C8 仍未被 Mars 功能接线；`UnitFilterBar`/`BatchBoarding` 仍只有纯内核/加载器。本基础集成任务**没有运行游戏宿主、没有做像素/输入/权威复制验证**，也不把假宿主集成检查当作引擎功能完成。
 
-## 2. C1–C8 能力矩阵
+## 2. C1–C8 能力矩阵（2026-12-26 历史矩阵；其下端列 C9）
 
 | 需求 | SDK 本地 preview.3 包中已有的通用原语（托管侧） | Mars 侧当前状态（2026-12-26） | 边界 / 本轮未证明 |
 |---|---|---|---|
@@ -23,6 +23,16 @@
 | **C8 通用玩家命令通道（权威复制）** | `ExtensionContext.PlayerCommands` → `ExtensionPlayerCommands`；`PlayerCommandAction`（EnterTarget/MoveToObject/Stop 白名单）、`PlayerCommandReceipt`、`PlayerCommandOutcome`/`Executed`/`Refused` 与细化拒绝原因、提交/轮询接口；引擎拥有并校验/复制/回执，不由扩展注册动作 | 只有 `BoardingCommitIntent`/确定性分配建议的纯意图；未提交任何命令 | 本任务未验证真实单机/联机双端、save/replay、拒绝回执或 NativeAOT/CoreCLR 实际复制；Mars 未接线 |
 
 > 表中 SDK 原语名称来自本机 `I:\vera\extensions\src\Oreo.Extensions.Sdk\*.cs` 与打包出的 preview.3 托管程序集。SDK 源码与 Oreo 引擎不在本仓库本次改动范围内。
+
+## 2.1 C9 本地屏幕候选只读快照（2026-12-27 追加，本次实现）
+
+| 条目 | 内容 |
+|---|---|
+| ABI | `OreoHostApi.LocalScreenPick@248`（248→256 字节，append-only）；`OreoLocalScreenPickInfo` 24B `Revision u64@0/Epoch u64@8/Count u32@16/Flags u32@20`；`OreoLocalScreenPickEntry` 24B `Subject u64@0/ScreenX i32@8/ScreenY i32@12/Flags u32@16/Reserved u32@20`；capability bit 6 `LocalScreenPickV1 = 64UL`；`OreoLocalScreenPick`：`SchemaVersion=1`、`InfoActive=1`、`InfoTruncated=2`、`EntryOwned=1`、`MaxEntries=2048` |
+| SDK | `ExtensionContext.LocalScreenPick` → `ExtensionLocalScreenPick`；`TryGetSnapshot(out LocalScreenPickSnapshot)`（sizing/copy 协议，变更时重试）；`LocalScreenPickEntry(Subject, ScreenX, ScreenY, Flags)` 含 `Owned`；快照 `Revision/Epoch/Count/Flags/Entries/Active/IsTruncated`；guard 为 `StructSize>=256`、ABI major 1、capability bit 6、非空回调，旧 248 host 不读 ≥248 槽 |
+| 引擎发布 | 主线程每帧 `app::local_screen_pick::sync`（同 `ext_ui::overlay_active` 门控；replay/watcher/pause/menu/modal/outcome/shell inactive；lent tick 保持上一快照）。候选来自 `tactical_band_preflight_entity_encounter_order`（框选同源可选中资格、绘制顺序、2048 上限，truncated 标记）；`ScreenX/Y = round((painted_anchor 或 pose.screen - visual_lift - round(camera)) * zoom)`，与 `LocalGestureEvent.X/Y` 同帧像素；`EntryOwned = sim.control_projection().can_order(owner)`。只读，不写模拟/哈希/存档/联机；有界 mailbox（revision 按内容变化、epoch 按 scope 切换）；`teardown` 接在匹配清理与 `reset_scenario_exit_runtime`；host 回调 `host_local_screen_pick`（sizing/copy，null info=-1、未授权=-4） |
+| Mars 接线 | `BatchBoardingComponent.TryResolvePending` 用 `UiPixelCircle.Contains(entry.ScreenX, entry.ScreenY)`（边界含）从 `Entries` 取 `rangeIds`（`OwnCarriersOnly` 还要求 `entry.Owned`），顺序保持 encounter order；随后仍 C7 容量/类别/`CanEnterTransport`、Planner、C8 EnterTarget。旧宿主/快照不可用/非活跃：`source=selection-fallback`、沿用旧选中快照。日志 `kind=screen-pick ... hits=N entries=id@x,y,own;...` / `kind=resolve ... source=circle ... fallback=false` |
+| 证据 | SDK `LocalScreenPickTests` 34/34；`abi_gen.py --check` 通过（234 ids）；ext-native lib 7/7；Mars core 75/75、integration 14/14、SelectionHighlight 42/42；NativeAOT 真机闭环 `run-c9-final-closedloop-20261227-050333`：只选 E1 364/365（FV 359 未被选中）→ `screen-pick count=11 hits=2 entries=365@1200,242,own;359@1260,272,own` → `resolve rangeIds=365,359 source=circle ... fallback=false` → `plan carriers=1 assignments=1` → `submit actor=364 carrier=359 accepted=true` → `Executed` → `frame136 actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`；负例 `run-c9-smallcircle-negative-20261227-050008` 小圆只命中 E1 365（`hits=1`）→ `carriers=0 assignments=0` 零提交。MaxEntries 截断/多车/多类型/联机/回放/CoreCLR 交互未验（CoreCLR 仅重建） |
 
 ## 3. Mars 已接线的 C1 配置层（细节）
 
@@ -40,7 +50,7 @@
 
 ## 5. 仍然不能宣称的内容
 
-- Mars 的 `UnitFilterBar`、`BatchBoarding` 仍无运行时组件接线，**不可用**；C1 配置适配器可用不等于任何玩法已在游戏内生效。`SelectionHighlight` 真实组件已接线并取得带限制的部分验证，**不是完整验收**；其完整边界、限制与证据以 [features/ui-selection-highlight.md](features/ui-selection-highlight.md) 为准。
+- （2026-12-26 的历史初稿段落，已被后续接线证据取代）当前三个组件均已接线并有 NativeAOT 单机真实客户端证据：UnitFilterBar（cameo/九宫格/真实鼠标点击格 C3）、SelectionHighlight（脉冲/提亮/清除）、BatchBoarding（圆形范围 + C9 圆命中 FV + 实际登车）；各自仍有边界，以各自说明书与 [release/status.md](release/status.md) 为准。
 - 本次基础集成没有启动游戏、没有验证真实宿主的 `IniValue` 返回、场景 epoch 转发、选择/素材/高亮/手势/命令行为；也没有 NativeAOT/CoreCLR 运行时加载包或像素/联机证据。NativeAOT publish 与 CoreCLR build 成功只证明本地包可编译/发布。
 - 不提供规则热重载；不把 `OreoFeatureConfigEpoch` 的托管代际计数当作引擎状态或联机同步数据。
 
