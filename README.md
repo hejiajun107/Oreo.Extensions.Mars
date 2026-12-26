@@ -2,7 +2,7 @@
 
 Mars 是独立仓库的新扩展库，建立在现有 Oreo C# 扩展层之上，不属于 Oreo 引擎仓库或 `Oreo.Extensions.Sharp` 主仓库。扩展层只通过 NuGet `PackageReference` 消费，不使用跨仓 `ProjectReference` 或 submodule。
 
-**当前阶段（2026-12-26）：本地 `0.1.0-preview.3` 包可还原/构建；档案 `UI/Features/` 已接线三项真实组件并在 NativeAOT 真实静音 debug 客户端取得部分验证。** `UnitFilterBar`（`mars.ui.unit_filter_bar@1.0.0#1`）：真实选区读取、最终 rules/ART cameo 元数据、C4 `UiImage` cameo + Mars 自绘九宫格边框 + 高亮黄框/底色像素、C3 `LocalSelection.Remove` 点击接线已证；多分组/真实鼠标点击/CoreCLR 完整交互未验。`BatchBoarding`（`mars.ui.batch_boarding@1.0.0#1`）：真实手势观察→长按 `TryCapture` 捕获→共享拖框预览→C7 真实容量查询→Planner→C8 `EnterTarget` 提交并获 `Executed=true`；**重要限制：Executed 不等于已登车（120 帧回读仍在货舱外），屏幕范围暂等同释放时本地选中快照而非几何筛选**。`SelectionHighlight`（`mars.ui.selection_highlight@1.0.0#1`）：前序任务已接线并部分验证（NativeAOT 脉冲/回读/取消清除/像素；CoreCLR 加载读配置），带 C5 限制。纯内核/加载器检查 **73 项**（新增 NineSliceGeometry）；C1 假宿主集成 **14 项**、SelectionHighlight 合同 **42 项** 均通过。**以上均为部分验证，非完整验收；CoreCLR 三项注册/配置已真实跑通，完整交互与联机未验。**
+**当前阶段（2026-12-26）：本地 `0.1.0-preview.3` 包可还原/构建；档案 `UI/Features/` 已接线三项真实组件并在 NativeAOT 真实静音 debug 客户端取得部分验证。** `UnitFilterBar`（`mars.ui.unit_filter_bar@1.0.0#1`）：真实选区读取、最终 rules/ART cameo 元数据、C4 `UiImage` cameo + Mars 自绘九宫格边框 + 高亮黄框/底色像素、C3 `LocalSelection.Remove` 点击接线已证；多分组/真实鼠标点击/CoreCLR 完整交互未验。`BatchBoarding`（`mars.ui.batch_boarding@1.0.0#1`）：真实手势观察→长按 `TryCapture` 捕获→共享拖框预览→C7 真实容量查询→Planner→C8 `EnterTarget` 提交→`Executed`→**单位实际进入货舱已验证**（NativeAOT 静音真实客户端 `frame 123 actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`，单机单人 E1→FV；合法 Size-diamond 坐标夹具）。**仍有限：屏幕范围暂等同释放时选中快照而非几何交集；非仅“进入载具意图”触发；多车/多类型/联机/回放未验证**（曾记录的 `Executed` 未登车已查明为旧夹具坐标越界，已修正）。`SelectionHighlight`（`mars.ui.selection_highlight@1.0.0#1`）：前序任务已接线并部分验证（NativeAOT 脉冲/回读/取消清除/像素；CoreCLR 加载读配置），带 C5 限制。纯内核/加载器检查 **73 项**（新增 NineSliceGeometry）；C1 假宿主集成 **14 项**、SelectionHighlight 合同 **42 项** 均通过。**以上均为部分验证，非完整验收；CoreCLR 三项注册/配置已真实跑通，完整交互与联机未验。**
 
 ## 模块与工程
 
@@ -100,7 +100,7 @@ catch (MarsConfigException ex)
 |---|---|---|---|---|
 | 单位选择栏（3×3 单位分组过滤面板） | 行为复刻，参考 `UnitFilterPanel` / `UnitFilterButton` / `UnitGroup` | `UI` | **已接线，部分验证**：真实组件已登记；NativeAOT 真实静音客户端验证配置/选择、cameo+九宫格+高亮像素、C3 Remove 调用；详见说明书 §6 | [ui-unit-filter-bar.md](docs/features/ui-unit-filter-bar.md) |
 | SelectionHighlight（柔和的选中脉冲高亮） | 行为复刻，参考 `GeneralHooks/SelectionHighlight.cs` | `UI` | **已接线，部分验证**：真实组件 `mars.ui.selection_highlight@1.0.0#1` 已登记 NativeAOT/CoreCLR manifest 并经 `MarsFeatureIniSource`/`MarsFeatureConfigCache<T>` 严格读配置；NativeAOT 真实静音客户端已验证默认脉冲/回读/取消清除/禁用与非法配置不生效/PPM 像素提亮，CoreCLR 产品包可加载/读配置；受 C5 仅加性亮度（参考日光 1000）、无独立建筑动画目标（`ApplyToBuildingAnims=false` 保守排除整个建筑类别）、激活态抑制/飞机建筑/CoreCLR 完整脉冲未真实验证等限制，**非完整验收**（详见说明书 §7–§9） | [ui-selection-highlight.md](docs/features/ui-selection-highlight.md) |
-| 批量上车（长按进入载具后拖框自动分配） | 新功能，非迁移 | `UI` | **已接线，部分验证**：真实手势捕获/共享预览/C7 容量/Planner/C8 `EnterTarget` Executed 已证；**Executed≠已登车、范围暂取选中快照、非仅载具意图触发**；详见说明书 §7 | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
+| 批量上车（长按进入载具后拖框自动分配） | 新功能，非迁移 | `UI` | **已接线，部分验证（实际登车已观测）**：真实手势捕获/共享预览/C7 容量/Planner/C8 `EnterTarget` Executed → `actorInside=true cargoCount=1 roster=364`（单机 E1→FV）；仍有限：范围取选中快照、非仅载具意图、多车/联机未验；详见说明书 §7、§7.2 | [ui-batch-boarding.md](docs/features/ui-batch-boarding.md) |
 
 INI 模板在 [`docs/ini/mars.example.ini`](docs/ini/mars.example.ini)，物理节名见上；键的缺省、空值、合法范围、非法值禁用语义以各说明书和 `UiSettingsLoader` 为准。纯加载器 `MarsIniDocument` 仍是模板/工具/无 SDK 检查用的纯文本解析器，不是引擎最终配置源；运行时来源是 `MarsFeatureIniSource`。C1–C8 的 SDK 原语清单与 Mars 接线边界见 [`docs/sdk-capabilities.md`](docs/sdk-capabilities.md)。
 

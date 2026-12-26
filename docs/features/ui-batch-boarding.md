@@ -5,7 +5,7 @@
 | 功能 ID | `mars.ui.batch_boarding` |
 | 归属模块 | `UI`（`Oreo.Extensions.Mars.UI`） |
 | 来源 | **新功能（非移植）**；长按/拖框/自动分配均为 Mars 新设计 |
-| 当前状态 | **已接线，部分验证（NativeAOT 真实静音客户端）**：真实组件 `mars.ui.batch_boarding@1.0.0#1` 已登记 manifest；真实手势观察→长按捕获→拖框共享预览→C7 容量查询→Planner→C8 `EnterTarget` 提交并收到 `Executed=true` 回执已验证；**但命令 Executed 不等于已登车（120 帧回读仍 actorInside=false/cargoCount=0），屏幕范围取原版选中快照而非几何交集**；详见 §7 |
+| 当前状态 | **已接线，部分验证（NativeAOT 真实静音客户端；实际登车已观测）**：真实组件 `mars.ui.batch_boarding@1.0.0#1` 已登记 manifest；真实手势观察→长按捕获→拖框共享预览→C7 容量查询→Planner→C8 `EnterTarget` 提交→`Executed`→**单位实际进入货舱（`actorInside=true insideTransportId=359 cargoCount=1 rosterIds=364`，frame 123）**已证（单机单人 E1→FV，合法 Size-diamond 坐标的测试夹具）。**仍有限制：屏幕范围取原版选中快照而非几何交集；非仅“进入载具意图”触发；多车/多类型/联机/回放未验证；先前 `Enter→Guard` 失败是探针坐标越界所致，已修正**；详见 §7、§7.2 |
 | INI 节 | 物理 `[Oreo.Extensions.Mars.UI.BatchBoarding]`（逻辑 `Mars.UI.BatchBoarding`） |
 
 > 这是新玩法：首批真实链路已接入并取得静音客户端证据，但存在重要简化边界（见 §7）；下文未实现部分仍是设计/评审项，不是已验收行为。
@@ -74,6 +74,8 @@
 
 ## 7. 当前实现状态、证据与待评审问题
 
+> **历史快照说明（2026-12-27 00:03 更新）**：本节及 §7.1 中“Executed 后未登车 / `Enter→Guard`”的旧结论来自坐标越界的探针夹具（(21..26,20) 不在该地图 Size-diamond 内）。**已由 §7.2 纠正**：改用合法坐标后 NativeAOT 真实静音客户端已观测到 **`actorInside=true ... cargoCount=1 rosterIds=364` 的实际登车**；根因是夹具而非引擎/Mars 缺陷。其余“范围/意图/多场景”边界仍以 §7.2 末尾清单为准。
+
 **已接线，部分验证（NativeAOT 真实静音客户端；CoreCLR 已加载注册/读配置）。** 真实组件 `UI/Features/BatchBoardingComponent.cs`：C1 读物理节 `[Oreo.Extensions.Mars.UI.BatchBoarding]`；`OnRegister` 用 `ExtensionContext.LocalGestures.Subscribe()` 观察原始指针流；左键 Down 且有本地选中时进入 `BatchBoardingSession`，到达长按阈值后冻结己方单位快照；共享覆盖层（由 UnitFilterBar 的同一 `ExtensionUi` 树承载，避免双 Pump 争用）显示拖框预览并调用 `LocalGestures.TryCapture()`；右键/外部失焦按配置取消并 `Release()`；有效释放产出 `BoardingCommitIntent`。释放后重置原选中得到范围候选（**当前简化：用原版本地选中快照作为载具候选集合，公开 SDK 无相机/屏幕投影 API 做精确几何筛选**），用 `Techno.PassengerCargoCapacity/Count`、`ObjectType.CategoryValue/Naval/...` 等 C7 只读数据构造 `BoardingCarrierSlot`，由 `BatchBoardingPlanner` 产出分配，并以 `ExtensionPlayerCommands.SubmitEnterTarget(unit, carrier)` 提交通用玩家命令；轮询 `TryPoll` 终态并回读乘客/载具货舱。所有写操作只走 C3/C8 公开 API，不读私有内存、不直接改模拟。
 
 - **已证（NativeAOT 静音 debug 客户端 pack `f7c3c8f9…`/`14089196…` 等，`artifacts/probes/board-readback2-20261226-201831`）**：
@@ -86,7 +88,7 @@
   3. **触发语义简化**：无“对进入载具意图长按”的公开输入信号；当前是选中己方对象后任意左键长按拖框，非仅悬停/点击载具；达阈值即捕获会取消原版进行中的拖动/点击（frame35-36），这与“短按保持原版”一致，但原版在按住未达阈值前的拖动仍同时可见（观察模式），需评审接受度或增加更早意图门控。
   4. **规划真实性**：`CanEnterTransport` 回调已接 Planner，但本轮 `carriers=1` 只有一个候选，未观测到真实 `CanEnter=false` 被跳过、真实多载具容量分配、加载 `FillFirst`/`BalancedRoundRobin` 在真实客户端的差异、真实拒绝回执/上限/去重/联机双端/replay/save；`OwnCarriersOnly`、建筑载具、盟友/空军/海军分支未真实验证。
   5. **输入/预览范围**：本轮合成指针仅为 `-SPAWN` 测试驱动；真实 OS 鼠标/可见窗口未验；`PreviewFillColor` RGBA 用 `mars_white.png` 染色，覆盖层实例数证明存在像素但未做独立 PPM 差值统计；右击取消/外部失焦未在真实探针注入。
-- **仍待评审**：公开的相机/投影或屏幕范围只读 API（供按矩形筛候选）；是否把当前“选中快照”临时方案保留为显式降级模式；股票 Enter 任务为何未在 120 帧内实际登车；是否需要“进入载具意图”信号；是否在到达前允许普通点击/取消；UI 反馈（进度/成功/失败）是否需 INI 配置与说明书扩展。
+- **仍待评审**：公开的相机/投影或屏幕范围只读 API（供按矩形筛候选）；是否把当前“选中快照”临时方案保留为显式降级模式；~~股票 Enter 任务为何未在 120 帧内实际登车~~（已查明为夹具坐标越界，见 §7.2；合法坐标下 frame 123 已实际登车）；是否需要“进入载具意图”信号；是否在到达前允许普通点击/取消；UI 反馈（进度/成功/失败）是否需 INI 配置与说明书扩展。
 
 ## 8. 前置能力（见 `docs/sdk-capabilities.md`）
 
@@ -117,7 +119,39 @@
 
 ### 7.1 真机排查补充（2026-12-26 20:45）：Executed 后 mission 回到 Guard 的阶段性定位
 
+> **历史记录（已被 §7.2 纠正）**：以下“未能区分 CanDock/room 条件 / 没有证明实际登车”的阶段结论在合法 Size-diamond 坐标复验后已推翻——`CanDock` 实际是 `Roger`、`room=true`；未登车的原因是编队坐标在 Size-diamond 外导致目标格 `Dummy` → `Can_Enter_Cell=7` → 寻路失败 → Guard 覆盖。保留此节作为诊断过程，不代表当前状态。
+
+
 - **证据**：`artifacts/probes/board-progress-20261226-203653`（NativeAOT 静音，真实帧）：`enter-readback` 在 `Executed` 后读取：frame 98 `mission=Enter, actorCell=21,20, actorXYZ=5504,5248,0`；frame 100 `mission=Guard`；frame 102 `mission=Move`；frame 104 `mission=Guard`。`board-clear`（在 frame47 清空选中，避免 `-SPAWN` 驱动的后续合成 Move/click 覆盖）仍是 frame48 `mission=Enter` → frame50 `mission=Guard`。两个用例里 cargoCount 始终 0、actorInside=false、actor 的位置 5504,5248 没变。
 - **引擎代码核对**：`sim/world/world_commands.rs::apply_player_command_record` 对 `PLAYER_ACTION_ENTER_TARGET` 的实际动作是 `Command::MegaMission { mission: Enter, destination: Entity(target), … }` 通过 `apply_megamission_command`（经 `queue_megamission`）应用到实体；**`Executed` 是此应用成功，不是单位已进入货舱**。`sim/mission/enter.rs::mission_enter`：每次派发向 `Contacts[0]` 或 `ArchiveTarget` 发 `RadioMessage::CanDock`，只有 `RadioResponse::Roger` 才会继续存档/装载；否则发 `BREAK` 并 `enter_idle_mode`，这解释 `Enter→Guard`。`sim/radio/receive.rs::unit_docking` 在 transport 正在移动/NavCom 或 `transport_has_room=false` 等条件下直接 `Negatory`；`transport_has_room` 还检查乘客 `size`、运输 `size_limit`、`BySize=`。**本轮未能在真实探针里区分是哪一条 CanDock/room/Docking 条件拒绝**（需要引擎诊断日志或公开只读 room/result 查询；当前 Mars 只读 `PassengerCargoCapacity/Count` 仅是上限/已载人数，不等于 `transport_has_room` 的尺寸/BySize 规则）。
 - **额外宿主风险**：尝试把回读窗口扩到 900 帧/长跑时，`board-long900-20261226-203458` 与 `board-late-gesture-20261226-204219` 的 `-SPAWN` 运行以 exit 101 结束，Rust panic `src/sim/entity_store.rs:1369 read of the objects of a presentation copy of the world: read the presentation frame's records instead`，栈在 `app/input/dispatch/selection.rs:178`（合成指针驱动的选择分发）而非 Mars 回读帧本身；包内随后干净卸载失败/退出不 clean。此为合成测试路径 + 引擎快照只读访问权限问题，未在正常无合成驱动流程验证；已将回读改为保持 120 帧上限等待引擎/评审确认后再扩时长，避免在生产路径经常态读触发该风险。**该 panic 是 run 失败，不能当作 Mars 功能成功证据。**
 - **结论更新**：仍只可声称“C7 读容量 + Planner + C8 EnterTarget 被接受并执行 + Executed 回执”；**没有证明乘客实际登车**。当前优先级建议：先请求/实现公开的船坞准入只读诊断（`CanDock`/`transport_has_room` 的逐对结果与原因）或 engine 侧对 `MissionType::Enter` 同场景诊断，再改 Mars 的候选筛选（例如只对实际可装载的 size/BySize 匹配者下单）。
+
+
+### 7.2 2026-12-26 实测更新：根因是测试夹具坐标越界，实际登车已观测
+
+**先行结论修正**：§7.1 记录的 “`Enter→Guard` 两帧内、`Executed` 后未登车” 不是引擎缺陷或 Mars 命令错误，而是**探针夹具问题**。旧夹具把编队放在 `(21..26,20)` 等格；这些格在该地图分配的 Size-diamond (`Size=0,0,74,82` → 只分配 `x+y>74 && |x−y|<74 && x+y<=238`) 之外，`native_cell_identity` 返回 `Dummy`、`inPlayfield=false`。引擎按正确规则回复目标格 `Can_Enter_Cell=7` → `foot_find_path target_answer=7 destination=goal=(6016,5248)` 且 `outcome=Err(Native)` → `finish_find_path_failure` → `mission_queue_exact(Guard, commence=0)` → Guard 覆盖 Enter。`CanDock` 实际回复 `Roger`、`room=true`、同 zone、transport 静止，均正常；**不是 “C7 capacity 不够” 或引擎寻路 bug**。
+
+**引擎侧改动（Oreo 本地 `feature-sharpext` 分支提交 `5208198`，仅 `src/app/local_gesture.rs`，17 行）**：
+- `-SPAWN` 测试专用合成指针驱动 `probe_input` 现在在 `SimHost::is_lent()`（模拟线程借出 live runtime）时直接 `return` 且不消耗 STEP；真实窗口事件本来就被 `held_window_events` 暂存到 tick 返回后重放，合成驱动原先没有这个守卫，在 lent 期间读 `runtime()` 拿到 detached presentation copy（entity store 为空），触发 `entity_store.rs:1369 check_attached` debug panic（exit 101）。加守卫后同一长跑（`board-lentguard`，`GestureProbeStartFrame=251`、800 帧、`ClearFrame=400`）**exit 0、clean、0 panic**。
+- 新增 `VERA20K_GESTURE_PROBE_LONG_ONLY=1` 测试开关（仅 `-SPAWN` 且设置了 `VERA20K_GESTURE_PROBE_START_FRAME` 时生效；Mars `tools/run-muted-probe.ps1 -GestureLongOnly` 会转发），让长按证据使用 step 0..5（move/down/moves/up），跳过 C6 的尾随短点击 step 6..8。此前长按后 Mars 恢复原始选中，尾随 synthetic 短点击（start+18..20）被原版当成 Move 命令，把单位和载具一起拖走（旧有效坐标 run 中 frame 66 后 `mission=Move`，carrier 从 (53,48) 开始移动）；long-only 消除这一测试污染。普通启动、未设该变量的 C6 `short-passthrough` 行为不变。
+- 另把 `mission_queue_exact` 等函数加的 `#[track_caller]` 与临时 `MARS-DIAG` 日志都已在提交前回滚，**没有进入 `5208198`**；仅保留上述守卫与开关。最终 engine exe `I:\vera\Oreo\target\owned-worktrees\f377168b919a7d89\debug\vera20k.exe`（`e898706800c9940ea8d96cf155e54a98235b96704e13e660e90592fbb567e031`，146,126,336 B，mtime 2026-12-26 23:58:26）。
+
+**Mars 侧改动**：`tools/run-muted-probe.ps1` 增加 `-GestureLongOnly` 开关（设置并清理 `VERA20K_GESTURE_PROBE_LONG_ONLY`）。注意探针脚本本身不选坐标，取决于调用者通过 `-AppendMapIni` 传入的 `[Units]`/`[Infantry]` roster。
+
+**有效的真实静音客户端证据（NativeAOT pack 仍为 `8d8be2a3…`，无新 pack 变更；配置 `LongPressMilliseconds=50`；`SelectFrame=22`、`ClearFrame=0` 不提前清选中）**：
+- 夹具（都在 Size-diamond 内；全部 `inPlayfield=true`）：MTNK (48,48)、FV(53,48)、HTK(54,48)、SHAD(55,48)、BFRT(56,48)、APOC(49,50)；E1(50,48)、E1(51,48)、E2(50,50)、Neutral E1(57,48)。稳定 ID 仍是 166/16c/16d/167 等（对应旧夹具同序类型）。
+- `artifacts/probes/run-board-boarded-final2-20261226-235941`（`board-boarded-final2-*`）：exit 0 / clean shutdown / ext unloaded / 0 panics。
+  - `capture frame=36 status=Ok captured=true`；`commit-intent frame=45 rect=200,180,40,25 frozen=358,359,364,365`；`resolve frame=47 rangeIds=359,365,364,358`；`candidate id=359 kind=ground free=1 capacity=1 count=0`；`plan assignments=1`；`submit actor=364 carrier=359 accepted=true sequence=1`；`outcome frame=48 Executed executed=true commandFrame=47`；
+  - **`enter-readback frame=123 sequence=1 actor=364 carrier=359 actorInside=true insideTransportId=359 cargoCount=1 capacity=1 roster=1 rosterIds=364 mission=Enter actorCell=53,48 carrierCell=53,48 actorXYZ=13632,12480,416`**。
+  - 即真实单位从 (50,48) 沿路径走到载具 (53,48) 并进入货舱（FV 唯一座位 cargo 0→1，roster 出现 364；`insideTransportId=359`）。
+- 前一轮 `board-validcoords3-20261226-231606`（使用了带临时诊断的 exe `d1ddb7c3…`，坐标同上，ClearFrame=48）：同样 `frame 124 actorInside=true insideTransportId=359 cargoCount=1 capacity=1 roster=1 rosterIds=364`，且 `mission=Enter` 从 frame 49 持续到 124（`actor 50,48 → 51,48 → 52,48 → 53,48`）；该 run 的 `runDir`/日志保留作根因诊断链（MARS-DIAG 日志含 `target_answer=0/outcome=Ok(())` 对比旧夹具 `Dummy/target_answer=7/Err(Native)`）。**最终 exe 证据以 `e8987068…` 的 board-boarded-final2 为准**。
+- 对照：旧坐标 `board-diag5`（exe `d1ddb7c3…`）：`foot entry query id=364 cell=Dummy ... nav_com=Some(Object{id:359})`、`foot_find_path target_answer=7 goal=(6016,5248) outcome=Err(Native)`、`finish_find_path_failure`、`mission_queue_exact Guard commence=0` → `mission=Guard`；确认是夹具越界。
+
+**仍有限（不因登车成功而消失）**：
+1. **范围仍是 simplified fallback**：候选来自释放时原版选中快照（`resolve fresh=false fallback=true`），没有公开相机/世界→屏幕投影做拖框几何扫描；当前只证了拖框与选中快照重合的单例。
+2. **触发语义**：无“进入载具意图”输入信号；任意有选中时的左键长按都会捕获。
+3. 仅验证了单机单人/一个真实 E1→FV 座位（capacity 1）；多载具真实编队、`BalancedRoundRobin` 对比 `FillFirst`、部分 `CanEnter=false` 跳过、真实拒绝回执、`OwnCarriersOnly`、建筑/空军/海军载具、多类型（E2 等）、联机双端/回放/存读档、右键取消/失焦、可见窗口真实鼠标与 CoreCLR 手势/命令/像素均未真实验证。
+4. 证据使用 `-SPAWN` 隐藏窗口 + 测试专用合成指针开关（长按路径）；真实 OS 鼠标/可见窗口仍需人工体验验收。`-GestureLongOnly` 仅用于本探针，默认原版短按让位行为仍由前序 C6/短按测试覆盖。
+
+**一句话**：真实客户端已证明“长按拖框→捕获→预览→C7 容量→Planner→C8 EnterTarget→Executed→单位实际登车（FV cargo 1/1，roster 364）”；根因误判已澄清（旧夹具坐标在 Size-diamond 外）；剩余限制仍是范围/意图/多场景联机未验。

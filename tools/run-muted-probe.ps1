@@ -12,7 +12,8 @@ param(
     [int]$HoldMsForProbe = 0,
     [string]$AppendMapIni = '',
     [ValidateSet('native','coreclr')][string]$Backend = 'native',
-    [string]$BridgeDll = ''
+    [string]$BridgeDll = '',
+    [switch]$GestureLongOnly
 )
 # Muted hidden real-client probe for Mars. It loads the unmodified NativeAOT Mars
 # pack plus the existing SelectionHighlight probe driver (only calls generic
@@ -68,6 +69,10 @@ if ($Backend -eq 'coreclr') {
 [Environment]::SetEnvironmentVariable('VERA20K_SEL_HL_DRIVER_CLEAR_FRAME', "$ClearFrame", 'Process')
 if ($GestureProbeStartFrame -ge 0) {
     [Environment]::SetEnvironmentVariable('VERA20K_GESTURE_PROBE_START_FRAME', "$GestureProbeStartFrame", 'Process')
+}
+if ($GestureLongOnly) {
+    $names += 'VERA20K_GESTURE_PROBE_LONG_ONLY'
+    [Environment]::SetEnvironmentVariable('VERA20K_GESTURE_PROBE_LONG_ONLY', '1', 'Process')
 }
 if ($HoldMsForProbe -gt 0 -and -not [string]::IsNullOrEmpty($ConfigIni)) {
     # Append a probe-only override (physical INI) for the long-press threshold.
