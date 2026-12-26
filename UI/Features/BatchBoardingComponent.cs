@@ -404,6 +404,11 @@ public partial class BatchBoardingComponent : OreoExtensionBase
             PendingReadback pending = _readbacks[i];
             if (frame <= pending.StartFrame) continue;
             bool done = ReadbackEnter(ctx, frame, pending);
+            // Keep the bounded observation window at 120 frames: extending it
+            // on the synthetic -SPAWN path exposed a host presentation-copy
+            // access panic (entity_store.rs:1369) that is a host risk, so the
+            // probe stays at the previously verified window until engine
+            // review clarifies it.
             if (done || frame >= pending.StartFrame + 120)
             {
                 if (!done) Emit("kind=enter-readback-timeout frame=" + F(frame) + " sequence=" + F(pending.Sequence) + " actor=" + U(pending.ActorId) + " carrier=" + U(pending.CarrierId));
@@ -425,6 +430,11 @@ public partial class BatchBoardingComponent : OreoExtensionBase
             ulong? insideId = actor.PassengerRoleInsideTransportId;
             uint? cargoCount = carrier.PassengerCargoCount;
             uint? capacity = carrier.PassengerCargoCapacity;
+            string progress = "";
+            try { progress += " mission=" + actor.Mission; } catch { progress += " mission=?"; }
+            try { progress += " actorCell=" + F(actor.Cell.X) + "," + F(actor.Cell.Y); } catch { progress += " actorCell=?"; }
+            try { progress += " carrierCell=" + F(carrier.Cell.X) + "," + F(carrier.Cell.Y); } catch { progress += " carrierCell=?"; }
+            try { progress += " actorXYZ=" + F(actor.X) + "," + F(actor.Y) + "," + F(actor.Z); } catch { progress += " actorXYZ=?"; }
             int roster = 0;
             string state = (inside ? "inside" : "outside") + ":" + (cargoCount.HasValue ? F(cargoCount.Value) : "null") + ":" + (insideId.HasValue ? U(insideId.Value) : "null");
             try
@@ -433,7 +443,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
                 roster = passengers.Count;
                 var ids = new List<string>(passengers.Count);
                 foreach (Techno p in passengers) ids.Add(U(p.Subject));
-                state += ":" + F(roster) + ":" + (roster == 0 ? "-" : string.Join(",", ids));
+                state += ":" + F(roster) + ":" + (roster == 0 ? "-" : string.Join(",", ids)) + progress;
                 if (state != pending.LastState || inside || roster > 0)
                 {
                     pending.LastState = state;
@@ -441,7 +451,7 @@ public partial class BatchBoardingComponent : OreoExtensionBase
                         " carrier=" + U(carrierId) + " actorInside=" + B(inside) + " insideTransportId=" + (insideId.HasValue ? U(insideId.Value) : "null") +
                         " cargoCount=" + (cargoCount.HasValue ? F(cargoCount.Value) : "null") +
                         " capacity=" + (capacity.HasValue ? F(capacity.Value) : "null") +
-                        " roster=" + F(roster) + " rosterIds=" + (roster == 0 ? "-" : string.Join(",", ids)));
+                        " roster=" + F(roster) + " rosterIds=" + (roster == 0 ? "-" : string.Join(",", ids)) + progress);
                 }
                 return inside || roster > 0;
             }

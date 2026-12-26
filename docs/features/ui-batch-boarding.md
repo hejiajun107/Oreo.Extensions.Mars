@@ -113,3 +113,11 @@
 - 长按无反应：确认 `Enabled`、配置校验、需求 C6 输入是否送达、是否在允许的进入载具意图上触发、长按是否达到阈值。
 - 有预览但不派发：检查位移是否超过死区、是否右键取消、所选单位/范围载具是否全被可接纳性或容量过滤。
 - 单机正常联机异常：立即按 C8 查命令是否经复制通道；任何仅本地改变乘客的路径都是错误实现，不能作为验收通过。
+
+
+### 7.1 真机排查补充（2026-12-26 20:45）：Executed 后 mission 回到 Guard 的阶段性定位
+
+- **证据**：`artifacts/probes/board-progress-20261226-203653`（NativeAOT 静音，真实帧）：`enter-readback` 在 `Executed` 后读取：frame 98 `mission=Enter, actorCell=21,20, actorXYZ=5504,5248,0`；frame 100 `mission=Guard`；frame 102 `mission=Move`；frame 104 `mission=Guard`。`board-clear`（在 frame47 清空选中，避免 `-SPAWN` 驱动的后续合成 Move/click 覆盖）仍是 frame48 `mission=Enter` → frame50 `mission=Guard`。两个用例里 cargoCount 始终 0、actorInside=false、actor 的位置 5504,5248 没变。
+- **引擎代码核对**：`sim/world/world_commands.rs::apply_player_command_record` 对 `PLAYER_ACTION_ENTER_TARGET` 的实际动作是 `Command::MegaMission { mission: Enter, destination: Entity(target), … }` 通过 `apply_megamission_command`（经 `queue_megamission`）应用到实体；**`Executed` 是此应用成功，不是单位已进入货舱**。`sim/mission/enter.rs::mission_enter`：每次派发向 `Contacts[0]` 或 `ArchiveTarget` 发 `RadioMessage::CanDock`，只有 `RadioResponse::Roger` 才会继续存档/装载；否则发 `BREAK` 并 `enter_idle_mode`，这解释 `Enter→Guard`。`sim/radio/receive.rs::unit_docking` 在 transport 正在移动/NavCom 或 `transport_has_room=false` 等条件下直接 `Negatory`；`transport_has_room` 还检查乘客 `size`、运输 `size_limit`、`BySize=`。**本轮未能在真实探针里区分是哪一条 CanDock/room/Docking 条件拒绝**（需要引擎诊断日志或公开只读 room/result 查询；当前 Mars 只读 `PassengerCargoCapacity/Count` 仅是上限/已载人数，不等于 `transport_has_room` 的尺寸/BySize 规则）。
+- **额外宿主风险**：尝试把回读窗口扩到 900 帧/长跑时，`board-long900-20261226-203458` 与 `board-late-gesture-20261226-204219` 的 `-SPAWN` 运行以 exit 101 结束，Rust panic `src/sim/entity_store.rs:1369 read of the objects of a presentation copy of the world: read the presentation frame's records instead`，栈在 `app/input/dispatch/selection.rs:178`（合成指针驱动的选择分发）而非 Mars 回读帧本身；包内随后干净卸载失败/退出不 clean。此为合成测试路径 + 引擎快照只读访问权限问题，未在正常无合成驱动流程验证；已将回读改为保持 120 帧上限等待引擎/评审确认后再扩时长，避免在生产路径经常态读触发该风险。**该 panic 是 run 失败，不能当作 Mars 功能成功证据。**
+- **结论更新**：仍只可声称“C7 读容量 + Planner + C8 EnterTarget 被接受并执行 + Executed 回执”；**没有证明乘客实际登车**。当前优先级建议：先请求/实现公开的船坞准入只读诊断（`CanDock`/`transport_has_room` 的逐对结果与原因）或 engine 侧对 `MissionType::Enter` 同场景诊断，再改 Mars 的候选筛选（例如只对实际可装载的 size/BySize 匹配者下单）。
